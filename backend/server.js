@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import contractRoutes from './routes/contractRoutes.js';
+import deliverableRoutes from './routes/deliverableRoutes.js';
 import errorHandler from './middleware/errorHandler.js';
 
 // Load environmental variables
@@ -30,6 +31,7 @@ app.use(
 // Bind routers
 app.use('/api/auth', authRoutes);
 app.use('/api/contracts', contractRoutes);
+app.use('/api/deliverables', deliverableRoutes);
 
 // Default endpoint
 app.get('/', (req, res) => {
