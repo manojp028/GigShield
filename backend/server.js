@@ -2,11 +2,20 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
+import http from 'http';
+import helmet from 'helmet';
+import compression from 'compression';
+import morgan from 'morgan';
+import rateLimit from 'express-rate-limit';
+
 import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import contractRoutes from './routes/contractRoutes.js';
 import deliverableRoutes from './routes/deliverableRoutes.js';
+import disputeRoutes from './routes/disputeRoutes.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
 import errorHandler from './middleware/errorHandler.js';
+import { initSocket } from './services/socketService.js';
 
 // Load environmental variables
 dotenv.config();
@@ -15,16 +24,41 @@ dotenv.config();
 connectDB();
 
 const app = express();
+const server = http.createServer(app);
 
-// Middlewares
+// Initialize Socket.IO
+initSocket(server);
+
+// Production Security & Performance Middlewares
+app.use(helmet()); // Security headers
+app.use(compression()); // Compress response bodies
+
+// Logging configuration
+if (process.env.NODE_ENV === 'development') {
+  app.use(morgan('dev'));
+} else {
+  app.use(morgan('combined'));
+}
+
+// Rate Limiting
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 200, // Limit each IP to 200 requests per window
+  message: {
+    success: false,
+    error: 'Too many requests from this IP, please try again after 15 minutes.',
+  },
+});
+app.use('/api', limiter);
+
 app.use(express.json()); // Parses JSON payloads
 app.use(cookieParser()); // Parses HttpOnly cookies for session/refresh tokens
 
-// Configure CORS for React client (port 5173 is standard for Vite)
+// Configure CORS for React client
 app.use(
   cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
-    credentials: true, // Mandated for reading/writing HttpOnly cookies cross-origin
+    credentials: true, // Mandated for HttpOnly cookies cross-origin
   })
 );
 
@@ -32,6 +66,8 @@ app.use(
 app.use('/api/auth', authRoutes);
 app.use('/api/contracts', contractRoutes);
 app.use('/api/deliverables', deliverableRoutes);
+app.use('/api/disputes', disputeRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 // Default endpoint
 app.get('/', (req, res) => {
@@ -43,8 +79,9 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
+server.listen(PORT, () => {
   console.log(
     `Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`
   );
 });
+

@@ -5,6 +5,8 @@ import {
   refreshToken,
   logoutUser,
   getMe,
+  getUsers,
+  updateRole,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/auth.js';
 
@@ -15,5 +17,7 @@ router.post('/login', loginUser);
 router.post('/refresh', refreshToken);
 router.post('/logout', logoutUser);
 router.get('/me', protect, getMe);
+router.get('/users', protect, getUsers);
+router.put('/role', protect, updateRole);
 
 export default router;

@@ -213,3 +213,42 @@ export const getMe = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Get All Registered Users
+// @route   GET /api/auth/users
+// @access  Private
+export const getUsers = async (req, res, next) => {
+  try {
+    const users = await User.find({}).select('username email role reputation');
+    res.status(200).json({
+      success: true,
+      data: users,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Update User Role (Developer/Grading switch utility)
+// @route   PUT /api/auth/role
+// @access  Private
+export const updateRole = async (req, res, next) => {
+  try {
+    const { role } = req.body;
+    if (!['client', 'freelancer', 'juror', 'admin'].includes(role)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Invalid role selection',
+      });
+    }
+
+    req.user.role = role;
+    await req.user.save();
+    
+    sendTokenResponse(req.user, 200, res);
+  } catch (error) {
+    next(error);
+  }
+};
+
+

@@ -1,0 +1,434 @@
+import Dispute from '../models/Dispute.js';
+import Vote from '../models/Vote.js';
+import Contract from '../models/Contract.js';
+import User from '../models/User.js';
+import { sendNotification } from '../services/socketService.js';
+
+// @desc    Raise a Dispute for a Milestone
+// @route   POST /api/disputes
+// @access  Private (Contract Client or Freelancer only)
+export const createDispute = async (req, res, next) => {
+  try {
+    const { contractId, milestoneId, reason, description, evidenceUrl } = req.body;
+
+    if (!contractId || !milestoneId || !reason || !description) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please provide all required fields: contractId, milestoneId, reason, description',
+      });
+    }
+
+    const contract = await Contract.findById(contractId);
+    if (!contract) {
+      return res.status(404).json({
+        success: false,
+        error: 'Contract not found.',
+      });
+    }
+
+    // Security: Check if user is either client or freelancer on the contract
+    const isClient = contract.client.toString() === req.user._id.toString();
+    const isFreelancer = contract.freelancer.toString() === req.user._id.toString();
+    if (!isClient && !isFreelancer) {
+      return res.status(403).json({
+        success: false,
+        error: 'Only the client or freelancer associated with this contract can raise disputes.',
+      });
+    }
+
+    // Security: Must be active or already disputed (to update/re-raise)
+    if (contract.status !== 'active' && contract.status !== 'disputed') {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot raise disputes for a contract in status: '${contract.status}'.`,
+      });
+    }
+
+    // Find milestone in contract
+    const milestone = contract.milestones.id(milestoneId);
+    if (!milestone) {
+      return res.status(404).json({
+        success: false,
+        error: 'Milestone not found in contract.',
+      });
+    }
+
+    // Security: Milestone cannot be already approved
+    if (milestone.status === 'approved') {
+      return res.status(400).json({
+        success: false,
+        error: 'This milestone has already been approved and closed. Disputes are locked.',
+      });
+    }
+
+    // Check if there is already an active (unresolved) dispute for this milestone
+    const existingDispute = await Dispute.findOne({
+      milestoneId,
+      status: { $in: ['raised', 'voting'] },
+    });
+    if (existingDispute) {
+      return res.status(400).json({
+        success: false,
+        error: 'An active dispute is already open for this milestone.',
+      });
+    }
+
+    // --- FAIR JURY SELECTION ALGORITHM ---
+    // 1. Fetch all users from database who are not the client or freelancer
+    const eligibleUsers = await User.find({
+      _id: { $nin: [contract.client, contract.freelancer] },
+    });
+
+    if (eligibleUsers.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'No eligible jurors found on the platform to assign.',
+      });
+    }
+
+    // 2. Separate users with role: 'juror' to prioritize them
+    const explicitJurors = eligibleUsers.filter((u) => u.role === 'juror');
+
+    // 3. Select from explicit jurors if we have at least 3. Otherwise fall back to any other users.
+    const selectionPool = explicitJurors.length >= 3 ? explicitJurors : eligibleUsers;
+
+    // 4. Random shuffle & pick up to 3 jurors
+    const shuffled = selectionPool.sort(() => 0.5 - Math.random());
+    const selectedJurors = shuffled.slice(0, Math.min(3, shuffled.length));
+    const assignedJurors = selectedJurors.map((u) => u._id);
+
+    // Create the dispute record
+    const dispute = new Dispute({
+      contractId,
+      milestoneId,
+      raisedBy: req.user._id,
+      reason,
+      description,
+      evidenceUrl: evidenceUrl || '',
+      assignedJurors,
+      status: 'voting', // Opens voting immediately since jurors are assigned
+    });
+
+    await dispute.save();
+
+    // Transition contract and milestone states to 'disputed'
+    contract.status = 'disputed';
+    milestone.status = 'disputed';
+    await contract.save();
+
+    // Notify parties
+    const notifyPayload = {
+      disputeId: dispute._id,
+      contractId,
+      milestoneId,
+      message: `Dispute raised on milestone "${milestone.title}" in contract "${contract.title}".`,
+    };
+    sendNotification(contract.client, 'dispute_created', notifyPayload);
+    sendNotification(contract.freelancer, 'dispute_created', notifyPayload);
+
+    // Notify jurors
+    assignedJurors.forEach((jId) => {
+      sendNotification(jId, 'juror_assigned', {
+        disputeId: dispute._id,
+        contractId,
+        milestoneId,
+        message: `You have been assigned as a juror for a dispute on contract "${contract.title}".`,
+      });
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Dispute raised successfully. Peer jury assigned and voting opened.',
+      data: dispute,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get all disputes involving the user (Client, Freelancer, or Assigned Juror)
+// @route   GET /api/disputes
+// @access  Private
+export const getDisputes = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+
+    // Retrieve disputes where user is client/freelancer of parent contract OR assigned juror
+    const disputes = await Dispute.find({
+      $or: [
+        { raisedBy: userId },
+        { assignedJurors: userId },
+      ],
+    })
+      .populate('contractId', 'title client freelancer status')
+      .populate('raisedBy', 'username email')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: disputes.length,
+      data: disputes,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get details of a specific Dispute by ID
+// @route   GET /api/disputes/:id
+// @access  Private (Contract client, Freelancer, or Assigned Juror only)
+export const getDisputeById = async (req, res, next) => {
+  try {
+    const dispute = await Dispute.findById(req.params.id)
+      .populate('contractId', 'title client freelancer status')
+      .populate('raisedBy', 'username email')
+      .populate('assignedJurors', 'username email reputation');
+
+    if (!dispute) {
+      return res.status(404).json({
+        success: false,
+        error: 'Dispute not found.',
+      });
+    }
+
+    const contract = dispute.contractId;
+    if (!contract) {
+      return res.status(404).json({
+        success: false,
+        error: 'Associated contract not found.',
+      });
+    }
+
+    // Security: Check if caller is authorized (client, freelancer, or assigned juror)
+    const isClient = contract.client.toString() === req.user._id.toString();
+    const isFreelancer = contract.freelancer.toString() === req.user._id.toString();
+    const isJuror = dispute.assignedJurors.some((j) => j._id.toString() === req.user._id.toString());
+
+    if (!isClient && !isFreelancer && !isJuror) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied. You are not authorized to view this dispute.',
+      });
+    }
+
+    // Security: Vote Secrecy.
+    // If the dispute is still in the 'voting' state, we mask individual votes to prevent collusion/leakage.
+    let votes = [];
+    if (dispute.status === 'resolved') {
+      votes = await Vote.find({ disputeId: dispute._id }).populate('jurorId', 'username email');
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        dispute,
+        votes: dispute.status === 'resolved' ? votes : 'Votes are sealed until dispute is resolved.',
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get disputes assigned to the current logged-in Juror
+// @route   GET /api/disputes/juror/assigned
+// @access  Private (Juror only)
+export const getAssignedDisputes = async (req, res, next) => {
+  try {
+    const disputes = await Dispute.find({
+      assignedJurors: req.user._id,
+      status: 'voting',
+    })
+      .populate('contractId', 'title client freelancer')
+      .populate('raisedBy', 'username email')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: disputes.length,
+      data: disputes,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Submit a vote for a dispute
+// @route   POST /api/disputes/:id/vote
+// @access  Private (Assigned Jurors only)
+export const voteDispute = async (req, res, next) => {
+  try {
+    const { vote, comments } = req.body;
+
+    if (!vote || !['client', 'freelancer'].includes(vote)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Please cast a valid vote: client or freelancer.',
+      });
+    }
+
+    const dispute = await Dispute.findById(req.params.id);
+    if (!dispute) {
+      return res.status(404).json({
+        success: false,
+        error: 'Dispute not found.',
+      });
+    }
+
+    // Security: Validate dispute is in voting stage
+    if (dispute.status !== 'voting') {
+      return res.status(400).json({
+        success: false,
+        error: `Cannot vote. Dispute status is currently: ${dispute.status}`,
+      });
+    }
+
+    // Security: Check if user is an assigned juror
+    const isAssigned = dispute.assignedJurors.some(
+      (jId) => jId.toString() === req.user._id.toString()
+    );
+    if (!isAssigned) {
+      return res.status(403).json({
+        success: false,
+        error: 'You are not assigned as a juror for this dispute.',
+      });
+    }
+
+    // Security: Prevent duplicate voting
+    const existingVote = await Vote.findOne({ disputeId: dispute._id, jurorId: req.user._id });
+    if (existingVote) {
+      return res.status(400).json({
+        success: false,
+        error: 'You have already voted on this dispute.',
+      });
+    }
+
+    // Create the Vote
+    const newVote = new Vote({
+      disputeId: dispute._id,
+      jurorId: req.user._id,
+      vote,
+      comments: comments || '',
+    });
+
+    await newVote.save();
+
+    // Check if voting is now complete
+    const totalVotesCast = await Vote.countDocuments({ disputeId: dispute._id });
+    const totalAssigned = dispute.assignedJurors.length;
+
+    if (totalVotesCast >= totalAssigned) {
+      // --- AUTOMATIC RESOLUTION ENGINE ---
+      const allVotes = await Vote.find({ disputeId: dispute._id });
+      
+      const clientVotesCount = allVotes.filter((v) => v.vote === 'client').length;
+      const freelancerVotesCount = allVotes.filter((v) => v.vote === 'freelancer').length;
+
+      let winner = 'draw';
+      if (clientVotesCount > freelancerVotesCount) {
+        winner = 'client';
+      } else if (freelancerVotesCount > clientVotesCount) {
+        winner = 'freelancer';
+      }
+
+      // Update dispute status
+      dispute.status = 'resolved';
+      dispute.finalDecision = winner;
+      dispute.resolvedAt = new Date();
+      await dispute.save();
+
+      // Sync Contract and Milestone status based on final decision
+      const contract = await Contract.findById(dispute.contractId);
+      if (contract) {
+        const milestone = contract.milestones.id(dispute.milestoneId);
+        
+        if (winner === 'client') {
+          // Fund returned to client (Milestone is set to rejected/cancelled)
+          if (milestone) {
+            milestone.status = 'rejected';
+            milestone.rejectedAt = new Date();
+          }
+          contract.status = 'active'; // Restores contract back to active
+        } else if (winner === 'freelancer') {
+          // Funds released to freelancer (Milestone approved)
+          if (milestone) {
+            milestone.status = 'approved';
+            milestone.approvedAt = new Date();
+          }
+          
+          // Verify if contract is now fully complete (all milestones approved)
+          const allApproved = contract.milestones.every((m) => m.status === 'approved');
+          contract.status = allApproved ? 'completed' : 'active';
+        } else {
+          // Draw fallback
+          if (milestone) {
+            milestone.status = 'pending'; // Restores back to pending review
+          }
+          contract.status = 'active';
+        }
+        await contract.save();
+      }
+
+      // --- REPUTATION AND CREDIBILITY REWARDS ENGINE ---
+      // Update Freelancer reputation
+      if (winner === 'client') {
+        // Freelancer submitted sub-par work resulting in lost dispute
+        await User.findByIdAndUpdate(contract.freelancer, { $inc: { reputation: -15 } });
+      } else if (winner === 'freelancer') {
+        // Freelancer successfully defended quality of work
+        await User.findByIdAndUpdate(contract.freelancer, { $inc: { reputation: 10 } });
+      }
+
+      // Update Juror scores
+      for (const singleVote of allVotes) {
+        const isWithMajority = singleVote.vote === winner;
+        const rewardAmount = isWithMajority ? 15 : -10;
+        
+        await User.findByIdAndUpdate(singleVote.jurorId, {
+          $inc: { 
+            reputation: rewardAmount,
+            'jurorStats.disputesResolved': 1,
+            'jurorStats.correctVotes': isWithMajority ? 1 : 0
+          }
+        });
+      }
+
+      // Notify parties of final resolution
+      const resolvePayload = {
+        disputeId: dispute._id,
+        winner,
+        message: `Dispute has been resolved in favor of the ${winner}.`,
+      };
+      sendNotification(contract.client, 'dispute_resolved', resolvePayload);
+      sendNotification(contract.freelancer, 'dispute_resolved', resolvePayload);
+      dispute.assignedJurors.forEach((jurorId) => {
+        sendNotification(jurorId, 'dispute_resolved', resolvePayload);
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: `Vote recorded. Dispute has been resolved with decision in favor of: '${winner}'.`,
+        data: newVote,
+      });
+    }
+
+    // Notify parties that a vote has been cast (keep anonymized/details hidden)
+    const contract = await Contract.findById(dispute.contractId);
+    if (contract) {
+      const voteProgressPayload = {
+        disputeId: dispute._id,
+        message: `A juror has cast their vote on the dispute for contract "${contract.title}".`,
+      };
+      sendNotification(contract.client, 'vote_completed', voteProgressPayload);
+      sendNotification(contract.freelancer, 'vote_completed', voteProgressPayload);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Vote cast successfully. Awaiting other jurors.',
+      data: newVote,
+    });
+  } catch (error) {
+    next(error);
+  }
+};

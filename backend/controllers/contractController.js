@@ -1,5 +1,6 @@
 import Contract from '../models/Contract.js';
 import User from '../models/User.js';
+import { sendNotification } from '../services/socketService.js';
 
 // @desc    Create a new Contract (Draft)
 // @route   POST /api/contracts
@@ -166,6 +167,13 @@ export const proposeContract = async (req, res, next) => {
     // Save will trigger the Mongoose validation (milestone sum validation, etc.)
     await contract.save();
 
+    // Notify freelancer
+    sendNotification(contract.freelancer, 'contract_proposed', {
+      contractId: contract._id,
+      title: contract.title,
+      message: `New contract proposed by client: ${req.user.username}`,
+    });
+
     res.status(200).json({
       success: true,
       message: 'Contract proposed successfully to the freelancer.',
@@ -210,6 +218,13 @@ export const acceptContract = async (req, res, next) => {
     contract.status = 'active';
     await contract.save();
 
+    // Notify client
+    sendNotification(contract.client, 'contract_accepted', {
+      contractId: contract._id,
+      title: contract.title,
+      message: `Contract accepted by freelancer: ${req.user.username}`,
+    });
+
     res.status(200).json({
       success: true,
       message: 'Contract accepted. Work is now active.',
@@ -253,6 +268,13 @@ export const rejectContract = async (req, res, next) => {
     // Transition status to rejected
     contract.status = 'rejected';
     await contract.save();
+
+    // Notify client
+    sendNotification(contract.client, 'contract_rejected', {
+      contractId: contract._id,
+      title: contract.title,
+      message: `Contract proposal rejected by freelancer: ${req.user.username}`,
+    });
 
     res.status(200).json({
       success: true,
@@ -310,6 +332,14 @@ export const cancelContract = async (req, res, next) => {
     // Transition status to cancelled
     contract.status = 'cancelled';
     await contract.save();
+
+    // Notify other party
+    const notifyRecipient = req.user._id.toString() === contract.client.toString() ? contract.freelancer : contract.client;
+    sendNotification(notifyRecipient, 'contract_cancelled', {
+      contractId: contract._id,
+      title: contract.title,
+      message: `Contract cancelled by user: ${req.user.username}`,
+    });
 
     res.status(200).json({
       success: true,
@@ -377,6 +407,14 @@ export const submitMilestone = async (req, res, next) => {
     }
 
     await contract.save();
+
+    // Notify client
+    sendNotification(contract.client, 'milestone_submitted', {
+      contractId: contract._id,
+      milestoneId: milestone._id,
+      title: contract.title,
+      message: `Milestone "${milestone.title}" submitted by freelancer.`,
+    });
 
     res.status(200).json({
       success: true,
@@ -447,6 +485,14 @@ export const approveMilestone = async (req, res, next) => {
 
     await contract.save();
 
+    // Notify freelancer
+    sendNotification(contract.freelancer, 'milestone_approved', {
+      contractId: contract._id,
+      milestoneId: milestone._id,
+      title: contract.title,
+      message: `Milestone "${milestone.title}" approved by client.`,
+    });
+
     res.status(200).json({
       success: true,
       message: allApproved 
@@ -511,6 +557,14 @@ export const rejectMilestone = async (req, res, next) => {
     milestone.rejectedAt = new Date();
 
     await contract.save();
+
+    // Notify freelancer
+    sendNotification(contract.freelancer, 'milestone_rejected', {
+      contractId: contract._id,
+      milestoneId: milestone._id,
+      title: contract.title,
+      message: `Milestone "${milestone.title}" rejected by client.`,
+    });
 
     res.status(200).json({
       success: true,

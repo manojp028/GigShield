@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import Deliverable from '../models/Deliverable.js';
 import Contract from '../models/Contract.js';
+import { sendNotification } from '../services/socketService.js';
 
 // Helper to delete a file from disk in case of DB insertion errors (prevent orphan files)
 const cleanupLocalFile = async (filePath) => {
@@ -118,6 +119,15 @@ export const uploadDeliverable = async (req, res, next) => {
       milestone.submissionNotes = notes;
     }
     await contract.save();
+
+    // Notify client
+    sendNotification(contract.client, 'deliverable_uploaded', {
+      contractId: contract._id,
+      milestoneId: milestone._id,
+      deliverableId: deliverable._id,
+      fileName: deliverable.fileName,
+      message: `New deliverable uploaded for milestone: ${milestone.title}`,
+    });
 
     res.status(201).json({
       success: true,
@@ -299,6 +309,14 @@ export const approveDeliverable = async (req, res, next) => {
       await contract.save();
     }
 
+    // Notify freelancer
+    sendNotification(contract.freelancer, 'deliverable_approved', {
+      contractId: contract._id,
+      milestoneId: deliverable.milestoneId,
+      deliverableId: deliverable._id,
+      message: `Deliverable version ${deliverable.version} was approved.`,
+    });
+
     res.status(200).json({
       success: true,
       message: 'Deliverable approved successfully.',
@@ -379,6 +397,15 @@ export const rejectDeliverable = async (req, res, next) => {
       milestone.submissionNotes = `Rejected: ${feedback}`;
       await contract.save();
     }
+
+    // Notify freelancer
+    sendNotification(contract.freelancer, 'deliverable_rejected', {
+      contractId: contract._id,
+      milestoneId: deliverable.milestoneId,
+      deliverableId: deliverable._id,
+      feedback: feedback,
+      message: `Deliverable version ${deliverable.version} was rejected: ${feedback}`,
+    });
 
     res.status(200).json({
       success: true,
