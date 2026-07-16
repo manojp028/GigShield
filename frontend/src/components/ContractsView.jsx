@@ -1,19 +1,31 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { apiFetch } from '../utils/api.js';
+import { apiFetch, getAccessToken } from '../utils/api.js';
 import { 
   FileText, 
   Plus, 
   FileCode, 
-  Send, 
   X, 
   Upload, 
   Download, 
-  CheckCircle, 
-  AlertOctagon,
   History,
-  FileSpreadsheet
+  AlertTriangle,
+  FolderOpen,
+  DollarSign,
+  Calendar,
+  CheckCircle,
+  FileCheck,
+  ChevronRight,
+  ChevronLeft
 } from 'lucide-react';
+import { Button } from './ui/Button.jsx';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
+import { Modal } from './ui/Modal.jsx';
+import { Badge } from './ui/Badge.jsx';
+import { Input } from './ui/Input.jsx';
+import { Table, TableHeader, TableBody, TableRow, TableCell, TableHeaderCell } from './ui/Table.jsx';
+import { EmptyState } from './ui/EmptyState.jsx';
+import { Loader } from './ui/Loader.jsx';
 
 const ContractsView = () => {
   const { user } = useAuth();
@@ -28,6 +40,7 @@ const ContractsView = () => {
   const [historyList, setHistoryList] = useState([]);
   
   // Create Contract Form State
+  const [createStep, setCreateStep] = useState(1);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newTotal, setNewTotal] = useState('');
@@ -41,6 +54,10 @@ const ContractsView = () => {
   const [uploadFile, setUploadFile] = useState(null);
   const [uploadNotes, setUploadNotes] = useState('');
   const [uploadLoading, setUploadLoading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [dragActive, setDragActive] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('idle'); // 'idle' | 'uploading' | 'success' | 'error'
+  const fileInputRef = useRef(null);
 
   // Dispute Form State
   const [disputeReason, setDisputeReason] = useState('');
@@ -59,7 +76,6 @@ const ContractsView = () => {
       const data = await res.json();
       if (res.ok) {
         setContracts(data.data);
-        // Refresh selected contract details if one is selected
         if (selectedContract) {
           const fresh = data.data.find(c => c._id === selectedContract._id);
           if (fresh) setSelectedContract(fresh);
@@ -145,10 +161,11 @@ const ContractsView = () => {
         setNewTotal('');
         setNewFreelancerId('');
         setNewMilestones([{ title: 'Milestone 1', description: '', amount: '', dueDate: '' }]);
+        setCreateStep(1);
       } else {
         alert(data.error || 'Failed to create contract');
       }
-    } catch (err) {
+    } catch {
       alert('Error creating contract');
     }
   };
@@ -213,7 +230,37 @@ const ContractsView = () => {
     }
   };
 
-  // Deliverable Upload Form Submit
+  // Drag and Drop files handlers
+  const handleDrag = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.type === 'dragenter' || e.type === 'dragover') {
+      setDragActive(true);
+    } else if (e.type === 'dragleave') {
+      setDragActive(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+      setUploadFile(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleFileChange = (e) => {
+    if (e.target.files && e.target.files[0]) {
+      setUploadFile(e.target.files[0]);
+    }
+  };
+
+  const triggerFileSelect = () => {
+    fileInputRef.current.click();
+  };
+
+  // Deliverable Upload Form Submit with animated progress
   const handleUploadDeliverable = async (e) => {
     e.preventDefault();
     if (!uploadFile) {
@@ -221,13 +268,26 @@ const ContractsView = () => {
       return;
     }
     setUploadLoading(true);
+    setUploadStatus('uploading');
+    setUploadProgress(10);
+
+    // Simulate progress bar movement for visual feedback
+    const interval = setInterval(() => {
+      setUploadProgress(prev => {
+        if (prev >= 90) {
+          clearInterval(interval);
+          return 90;
+        }
+        return prev + 15;
+      });
+    }, 200);
 
     try {
       const formData = new FormData();
       formData.append('contractId', selectedContract._id);
       formData.append('milestoneId', selectedMilestoneId);
       formData.append('notes', uploadNotes);
-      formData.append('deliverable', uploadFile);
+      formData.append('file', uploadFile);
 
       const res = await apiFetch('/deliverables', {
         method: 'POST',
@@ -235,15 +295,26 @@ const ContractsView = () => {
       });
 
       const data = await res.json();
+      clearInterval(interval);
+
       if (res.ok) {
-        setShowUploadModal(false);
-        setUploadFile(null);
-        setUploadNotes('');
-        fetchContracts();
+        setUploadProgress(100);
+        setUploadStatus('success');
+        setTimeout(() => {
+          setShowUploadModal(false);
+          setUploadFile(null);
+          setUploadNotes('');
+          setUploadStatus('idle');
+          setUploadProgress(0);
+          fetchContracts();
+        }, 1500);
       } else {
+        setUploadStatus('error');
         alert(data.error || 'Failed to upload file');
       }
-    } catch (err) {
+    } catch {
+      clearInterval(interval);
+      setUploadStatus('error');
       alert('Error during upload');
     } finally {
       setUploadLoading(false);
@@ -253,7 +324,6 @@ const ContractsView = () => {
   // Approve Milestone
   const handleApproveMilestone = async (mId) => {
     try {
-      // Find latest deliverable ID to approve
       const historyRes = await apiFetch(`/deliverables/history/${selectedContract._id}/${mId}`);
       const historyData = await historyRes.json();
       if (historyRes.ok && historyData.count > 0) {
@@ -266,7 +336,6 @@ const ContractsView = () => {
           alert(data.error);
         }
       } else {
-        // Fallback approve directly on milestone if no files uploaded (e.g. for legacy milestones)
         const res = await apiFetch(`/contracts/${selectedContract._id}/milestones/${mId}/approve`, { method: 'PUT' });
         const data = await res.json();
         if (res.ok) fetchContracts();
@@ -365,30 +434,40 @@ const ContractsView = () => {
       } else {
         alert(data.error || 'Failed to raise dispute');
       }
-    } catch (err) {
+    } catch {
       alert('Error raising dispute');
     } finally {
       setDisputeLoading(false);
     }
   };
 
+  const handleNextStep = () => {
+    if (!newTitle.trim() || !newDesc.trim() || !newTotal.trim() || !newFreelancerId) {
+      alert('Please fill out all Core Details before proceeding.');
+      return;
+    }
+    setCreateStep(2);
+  };
+
   return (
     <div className="contracts-container animate-fade-in">
       <div className="contracts-layout">
         {/* CONTRACTS SIDE LIST */}
-        <div className="contracts-sidebar glass-panel">
+        <div className="contracts-sidebar glass-panel" style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '16px' }}>
           <div className="sidebar-header">
             <h3>Milestone Vaults</h3>
             {user.role === 'client' && (
-              <button onClick={() => setShowCreateModal(true)} className="btn-icon">
-                <Plus size={18} />
-              </button>
+              <Button onClick={() => { setCreateStep(1); setShowCreateModal(true); }} size="sm" icon={<Plus size={16} />} style={{ height: '32px', padding: '6px 12px' }}>
+                New
+              </Button>
             )}
           </div>
 
           <div className="contracts-list">
-            {contracts.length === 0 ? (
-              <p className="empty-msg">No active security escrows.</p>
+            {loading ? (
+              <Loader message="" />
+            ) : contracts.length === 0 ? (
+              <p className="empty-msg">No active security escrows found.</p>
             ) : (
               contracts.map((c) => (
                 <div
@@ -396,12 +475,12 @@ const ContractsView = () => {
                   onClick={() => setSelectedContract(c)}
                   className={`contract-item-row ${selectedContract?._id === c._id ? 'active' : ''}`}
                 >
-                  <FileText size={18} />
+                  <FileText size={18} style={{ color: selectedContract?._id === c._id ? 'var(--primary)' : 'var(--text-secondary)' }} />
                   <div className="item-details">
                     <h4>{c.title}</h4>
                     <div className="row-tags">
                       <span className="amount-label">${c.totalAmount}</span>
-                      <span className={`badge badge-${c.status}`}>{c.status}</span>
+                      <Badge status={c.status} />
                     </div>
                   </div>
                 </div>
@@ -411,35 +490,35 @@ const ContractsView = () => {
         </div>
 
         {/* CONTRACT DETAIL VIEW */}
-        <div className="contract-detail-panel glass-panel">
+        <div className="contract-detail-panel glass-panel" style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-color)', borderRadius: '16px' }}>
           {selectedContract ? (
             <div className="detail-scroll">
               <div className="detail-header">
                 <div>
-                  <span className={`badge badge-${selectedContract.status}`}>{selectedContract.status}</span>
+                  <Badge status={selectedContract.status} />
                   <h2>{selectedContract.title}</h2>
-                  <p className="text-muted">Contract ID: {selectedContract._id}</p>
+                  <p className="text-muted" style={{ fontSize: '12px', marginTop: '4px' }}>Vault Signature: {selectedContract._id}</p>
                 </div>
                 <div className="detail-actions">
                   {selectedContract.status === 'draft' && user.role === 'client' && (
-                    <button onClick={() => handleProposeContract(selectedContract._id)} className="btn btn-primary">
-                      Propose Contract
-                    </button>
+                    <Button onClick={() => handleProposeContract(selectedContract._id)}>
+                      Propose Escrow
+                    </Button>
                   )}
                   {selectedContract.status === 'proposed' && user.role === 'freelancer' && (
                     <>
-                      <button onClick={() => handleAcceptContract(selectedContract._id)} className="btn btn-secondary">
+                      <Button variant="secondary" onClick={() => handleAcceptContract(selectedContract._id)}>
                         Accept Proposal
-                      </button>
-                      <button onClick={() => handleRejectContract(selectedContract._id)} className="btn btn-danger">
+                      </Button>
+                      <Button variant="danger" onClick={() => handleRejectContract(selectedContract._id)}>
                         Reject
-                      </button>
+                      </Button>
                     </>
                   )}
                   {(selectedContract.status === 'draft' || selectedContract.status === 'proposed') && user.role === 'client' && (
-                    <button onClick={() => handleCancelContract(selectedContract._id)} className="btn btn-outline">
-                      Withdraw
-                    </button>
+                    <Button variant="outline" onClick={() => handleCancelContract(selectedContract._id)}>
+                      Withdraw Proposal
+                    </Button>
                   )}
                 </div>
               </div>
@@ -447,88 +526,96 @@ const ContractsView = () => {
               <div className="detail-body">
                 <div className="metadata-grid">
                   <div className="meta-box">
-                    <span>Client Nodes</span>
+                    <span>Depositing Client Node</span>
                     <p>{selectedContract.client.username || 'Client Node'}</p>
                   </div>
                   <div className="meta-box">
-                    <span>Freelancer Nodes</span>
+                    <span>Receiving Freelancer Node</span>
                     <p>{selectedContract.freelancer.username || 'Freelancer Node'}</p>
                   </div>
                   <div className="meta-box">
-                    <span>Escrow Hold Value</span>
-                    <p className="text-gradient">${selectedContract.totalAmount}</p>
+                    <span>Escrow Value Hold</span>
+                    <p style={{ color: 'var(--primary)' }}>${selectedContract.totalAmount}</p>
                   </div>
                 </div>
 
                 <div className="description-section">
-                  <h3>Scope of Work</h3>
+                  <h3>Project Specifications & Scope</h3>
                   <p>{selectedContract.description}</p>
                 </div>
 
                 {/* MILESTONES LIST */}
                 <div className="milestones-section">
-                  <h3>Escrow Milestones ({selectedContract.milestones.length})</h3>
+                  <h3>Assigned Milestone Vaults ({selectedContract.milestones.length})</h3>
                   <div className="milestones-list">
                     {selectedContract.milestones.map((m) => (
-                      <div key={m._id} className="milestone-card glass-panel">
+                      <div key={m._id} className="milestone-card">
                         <div className="milestone-card-header">
                           <div>
                             <h4>{m.title}</h4>
-                            <p className="text-muted">{m.description}</p>
+                            <p className="text-muted" style={{ fontSize: '13px' }}>{m.description}</p>
                           </div>
                           <div className="milestone-status-badge">
                             <span className="milestone-amount">${m.amount}</span>
-                            <span className={`badge badge-${m.status}`}>{m.status}</span>
+                            <Badge status={m.status} />
                           </div>
                         </div>
 
                         <div className="milestone-footer">
-                          <span>Due: {new Date(m.dueDate).toLocaleDateString()}</span>
+                          <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <Calendar size={14} /> Due Date: {new Date(m.dueDate).toLocaleDateString()}
+                          </span>
                           
                           <div className="milestone-actions">
                             {/* Vault submission history download */}
                             {(m.status === 'submitted' || m.status === 'approved' || m.status === 'rejected' || m.status === 'disputed') && (
-                              <button onClick={() => viewSubmissionHistory(m._id)} className="btn-text">
-                                <History size={14} /> Vault History
-                              </button>
+                              <Button variant="ghost" onClick={() => viewSubmissionHistory(m._id)} icon={<History size={14} />} size="sm">
+                                Vault History
+                              </Button>
                             )}
 
                             {/* Freelancer submits work */}
                             {selectedContract.status === 'active' && m.status !== 'approved' && m.status !== 'disputed' && user.role === 'freelancer' && (
-                              <button
+                              <Button
+                                size="sm"
+                                variant="outline"
                                 onClick={() => {
                                   setSelectedMilestoneId(m._id);
+                                  setUploadStatus('idle');
+                                  setUploadFile(null);
                                   setShowUploadModal(true);
                                 }}
-                                className="btn btn-secondary btn-sm"
+                                icon={<Upload size={14} />}
                               >
-                                <Upload size={14} /> Upload Deliverable
-                              </button>
+                                Upload Deliverable
+                              </Button>
                             )}
 
                             {/* Client approves/rejects work */}
                             {selectedContract.status === 'active' && m.status === 'submitted' && user.role === 'client' && (
                               <>
-                                <button onClick={() => handleApproveMilestone(m._id)} className="btn btn-secondary btn-sm">
-                                  Approve Release
-                                </button>
-                                <button onClick={() => setShowRejectFormFor(m._id)} className="btn btn-danger btn-sm">
-                                  Request Revisions
-                                </button>
+                                <Button size="sm" onClick={() => handleApproveMilestone(m._id)} icon={<FileCheck size={14} />}>
+                                  Release Escrow
+                                </Button>
+                                <Button size="sm" variant="outline" onClick={() => setShowRejectFormFor(m._id)}>
+                                  Revise
+                                </Button>
                               </>
                             )}
 
                             {/* Dispute raise triggers */}
                             {selectedContract.status === 'active' && m.status !== 'approved' && m.status !== 'disputed' && (
-                              <button
+                              <Button
+                                size="sm"
+                                variant="danger"
                                 onClick={() => {
                                   setSelectedMilestoneId(m._id);
                                   setShowDisputeModal(true);
                                 }}
-                                className="btn btn-danger btn-sm"
+                                icon={<AlertTriangle size={14} />}
                               >
                                 Dispute
-                              </button>
+                              </Button>
                             )}
                           </div>
                         </div>
@@ -536,16 +623,17 @@ const ContractsView = () => {
                         {/* Revision Reject Form */}
                         {showRejectFormFor === m._id && (
                           <form onSubmit={(e) => handleRejectMilestone(e, m._id)} className="reject-revision-form animate-fade-in">
-                            <label>Revision Requirements</label>
-                            <textarea
-                              rows="2"
+                            <Input
+                              label="Revision Requirements"
+                              type="textarea"
+                              required
                               value={rejectFeedback}
                               onChange={(e) => setRejectFeedback(e.target.value)}
-                              placeholder="Describe what adjustments the freelancer needs to make..."
-                            ></textarea>
+                              placeholder="Describe what modifications must be applied by the freelancer node..."
+                            />
                             <div className="form-actions">
-                              <button type="submit" className="btn btn-danger btn-sm">Submit Revision Request</button>
-                              <button type="button" onClick={() => setShowRejectFormFor(null)} className="btn btn-outline btn-sm">Cancel</button>
+                              <Button type="submit" variant="danger" size="sm">Submit Revision</Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setShowRejectFormFor(null)}>Cancel</Button>
                             </div>
                           </form>
                         )}
@@ -556,183 +644,322 @@ const ContractsView = () => {
               </div>
             </div>
           ) : (
-            <div className="empty-panel animate-fade-in">
-              <FileCode className="empty-icon" size={64} />
-              <h3>Select a Contract</h3>
-              <p>Explore milestone release logs, submit deliverables, or review active disputes.</p>
-            </div>
+            <EmptyState
+              icon={FolderOpen}
+              title="Select a Milestone Vault"
+              description="Explore details of security agreements, upload deliverables, or monitor active arbitration ballots."
+            />
           )}
         </div>
       </div>
 
       {/* CREATE CONTRACT DRAFT MODAL */}
-      {showCreateModal && (
-        <div className="modal-backdrop">
-          <div className="modal-content glass-panel animate-fade-in">
-            <div className="modal-header">
-              <h3>Initiate Escrow Contract</h3>
-              <button onClick={() => setShowCreateModal(false)} className="btn-icon">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleCreateContract}>
-              <div className="form-group">
-                <label>Contract Title</label>
-                <input required type="text" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="e.g. Production Web Design Integration" />
-              </div>
-              <div className="form-group">
-                <label>Freelancer Node Selection</label>
-                <select required value={newFreelancerId} onChange={(e) => setNewFreelancerId(e.target.value)}>
-                  <option value="">-- Choose Freelancer --</option>
-                  {freelancers.map(f => (
-                    <option key={f._id} value={f._id}>{f.username} ({f.email})</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid-2">
-                <div className="form-group">
-                  <label>Total Contract Budget ($)</label>
-                  <input required type="number" min="0" value={newTotal} onChange={(e) => setNewTotal(e.target.value)} placeholder="500" />
-                </div>
-              </div>
-              <div className="form-group">
-                <label>Scope / Specifications</label>
-                <textarea required rows="3" value={newDesc} onChange={(e) => setNewDesc(e.target.value)} placeholder="Describe the delivery expectations and project guidelines..."></textarea>
-              </div>
+      <Modal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="Initiate Escrow Agreement"
+        maxWidth="600px"
+      >
+        <div className="modal-steps-indicator">
+          <div className={`step-node ${createStep >= 1 ? 'active' : ''} ${createStep > 1 ? 'completed' : ''}`}>
+            <span>1. Core Details</span>
+            {createStep > 1 && <ChevronRight size={14} />}
+          </div>
+          <div className={`step-node ${createStep === 2 ? 'active' : ''}`}>
+            <span>2. Milestone Allocations</span>
+          </div>
+        </div>
 
-              {/* Add/Remove Milestones */}
+        <form onSubmit={handleCreateContract} style={{ padding: '0px' }}>
+          {createStep === 1 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <Input 
+                label="Contract Agreement Title" 
+                required 
+                type="text" 
+                value={newTitle} 
+                onChange={(e) => setNewTitle(e.target.value)} 
+                placeholder="e.g. Production Web Design Integration" 
+              />
+              
+              <Input 
+                label="Freelancer Target Node" 
+                type="select"
+                required 
+                value={newFreelancerId} 
+                onChange={(e) => setNewFreelancerId(e.target.value)}
+              >
+                <option value="">-- Select Freelancer Node --</option>
+                {freelancers.map(f => (
+                  <option key={f._id} value={f._id}>{f.username} ({f.email})</option>
+                ))}
+              </Input>
+
+              <Input 
+                label="Total Vault Budget ($)" 
+                required 
+                type="number" 
+                min="0" 
+                value={newTotal} 
+                onChange={(e) => setNewTotal(e.target.value)} 
+                placeholder="500" 
+                icon={<DollarSign size={16} />}
+              />
+
+              <Input 
+                label="Agreement Scope & Guidelines" 
+                type="textarea"
+                required 
+                value={newDesc} 
+                onChange={(e) => setNewDesc(e.target.value)} 
+                placeholder="Describe specifications and milestone expectations..." 
+              />
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
+                <Button type="button" onClick={handleNextStep} iconRight={<ChevronRight size={16} />}>
+                  Continue
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div className="form-milestones-list">
-                <div className="milestones-form-header">
-                  <label>Vault Milestone Allocations</label>
-                  <button type="button" onClick={addMilestoneRow} className="btn-text">+ Add Milestone</button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <label style={{ fontWeight: '600', color: 'var(--text-primary)' }}>Milestone Breakdown</label>
+                  <Button type="button" variant="outline" size="sm" onClick={addMilestoneRow}>
+                    + Add Milestone
+                  </Button>
                 </div>
+                
                 {newMilestones.map((m, idx) => (
-                  <div key={idx} className="milestone-form-row">
-                    <div className="form-group">
-                      <input required type="text" value={m.title} onChange={(e) => updateMilestoneField(idx, 'title', e.target.value)} placeholder="Milestone Title" />
+                  <div key={idx} style={{ 
+                    display: 'flex', 
+                    gap: '12px', 
+                    alignItems: 'flex-end', 
+                    marginBottom: '12px',
+                    padding: '12px',
+                    border: '1px solid var(--border-color)',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--bg-color)'
+                  }}>
+                    <div style={{ flex: 2 }}>
+                      <Input 
+                        required 
+                        type="text" 
+                        value={m.title} 
+                        onChange={(e) => updateMilestoneField(idx, 'title', e.target.value)} 
+                        placeholder="Milestone Title" 
+                        style={{ height: '38px' }}
+                      />
                     </div>
-                    <div className="form-group">
-                      <input required type="number" min="0" value={m.amount} onChange={(e) => updateMilestoneField(idx, 'amount', e.target.value)} placeholder="Amount ($)" />
+                    <div style={{ flex: 1 }}>
+                      <Input 
+                        required 
+                        type="number" 
+                        min="0" 
+                        value={m.amount} 
+                        onChange={(e) => updateMilestoneField(idx, 'amount', e.target.value)} 
+                        placeholder="Amt ($)" 
+                        style={{ height: '38px' }}
+                      />
                     </div>
-                    <div className="form-group">
-                      <input required type="date" value={m.dueDate} onChange={(e) => updateMilestoneField(idx, 'dueDate', e.target.value)} />
+                    <div style={{ flex: 1 }}>
+                      <Input 
+                        required 
+                        type="date" 
+                        value={m.dueDate} 
+                        onChange={(e) => updateMilestoneField(idx, 'dueDate', e.target.value)} 
+                        style={{ height: '38px' }}
+                      />
                     </div>
                     {newMilestones.length > 1 && (
-                      <button type="button" onClick={() => removeMilestoneRow(idx)} className="btn-icon text-red">
+                      <Button type="button" variant="ghost" size="sm" onClick={() => removeMilestoneRow(idx)} style={{ height: '38px', color: 'var(--color-danger)' }}>
                         <X size={16} />
-                      </button>
+                      </Button>
                     )}
                   </div>
                 ))}
               </div>
 
-              <div className="modal-footer">
-                <button type="submit" className="btn btn-primary">Create Draft Contract</button>
-                <button type="button" onClick={() => setShowCreateModal(false)} className="btn btn-outline">Cancel</button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px' }}>
+                <Button type="button" variant="outline" onClick={() => setCreateStep(1)} icon={<ChevronLeft size={16} />}>
+                  Back
+                </Button>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <Button type="button" variant="ghost" onClick={() => setShowCreateModal(false)}>Cancel</Button>
+                  <Button type="submit">Create Draft Escrow</Button>
+                </div>
               </div>
-            </form>
-          </div>
-        </div>
-      )}
+            </div>
+          )}
+        </form>
+      </Modal>
 
       {/* DELIVERABLE UPLOAD MODAL */}
-      {showUploadModal && (
-        <div className="modal-backdrop">
-          <div className="modal-content glass-panel animate-fade-in">
-            <div className="modal-header">
-              <h3>Secure Upload Vault</h3>
-              <button onClick={() => setShowUploadModal(false)} className="btn-icon">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleUploadDeliverable}>
-              <p className="modal-info">Files uploaded here are encrypted, indexed for version history, and can only be accessed by you and the client node.</p>
-              <div className="form-group">
-                <label>Select Work File (PDF, PNG, JPEG, ZIP, TXT - Max 10MB)</label>
-                <input required type="file" onChange={(e) => setUploadFile(e.target.files[0])} />
+      <Modal
+        isOpen={showUploadModal}
+        onClose={() => setShowUploadModal(false)}
+        title="Secure Upload Vault"
+        maxWidth="500px"
+      >
+        <form onSubmit={handleUploadDeliverable} style={{ padding: '0px' }}>
+          <p className="modal-info">Files uploaded here are encrypted, indexed for version history, and can only be accessed by the client and dispute jurors.</p>
+          
+          <div 
+            className={`upload-zone ${dragActive ? 'drag-active' : ''}`}
+            onDragEnter={handleDrag}
+            onDragOver={handleDrag}
+            onDragLeave={handleDrag}
+            onDrop={handleDrop}
+            onClick={triggerFileSelect}
+            style={{ marginTop: '12px' }}
+          >
+            <input 
+              ref={fileInputRef}
+              type="file" 
+              style={{ display: 'none' }} 
+              onChange={handleFileChange}
+            />
+            {uploadStatus === 'idle' && (
+              <>
+                <Upload size={32} style={{ color: 'var(--text-secondary)' }} />
+                <p>Drag and drop work deliverables here, or <strong>browse files</strong></p>
+                <span>PDF, PNG, JPEG, ZIP, TXT (Max 10MB)</span>
+              </>
+            )}
+            
+            {uploadStatus === 'uploading' && (
+              <div style={{ width: '100%' }}>
+                <Loader message={`Uploading: ${uploadFile?.name || 'file'}`} />
+                <div style={{ width: '100%', height: '6px', backgroundColor: 'var(--border-color)', borderRadius: '4px', overflow: 'hidden', marginTop: '8px' }}>
+                  <div style={{ height: '100%', width: `${uploadProgress}%`, backgroundColor: 'var(--primary)', transition: 'width 0.2s ease' }} />
+                </div>
+                <span style={{ fontSize: '11px', marginTop: '4px', display: 'block' }}>{uploadProgress}% processed</span>
               </div>
-              <div className="form-group">
-                <label>Submission Comments / Notes</label>
-                <textarea rows="3" value={uploadNotes} onChange={(e) => setUploadNotes(e.target.value)} placeholder="Specify deliverable links, documentation details, or changes made..."></textarea>
+            )}
+
+            {uploadStatus === 'success' && (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+                <CheckCircle size={36} style={{ color: 'var(--color-success)' }} />
+                <p style={{ color: 'var(--color-success)' }}>Submission Vault Sealed Successfully!</p>
+                <span>Version metadata logged</span>
               </div>
-              <div className="modal-footer">
-                <button type="submit" disabled={uploadLoading} className="btn btn-secondary">
-                  {uploadLoading ? 'Uploading Deliverable...' : 'Submit Deliverable'}
-                </button>
-                <button type="button" onClick={() => setShowUploadModal(false)} className="btn btn-outline">Cancel</button>
+            )}
+
+            {uploadStatus === 'error' && (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
+                <AlertTriangle size={36} style={{ color: 'var(--color-danger)' }} />
+                <p style={{ color: 'var(--color-danger)' }}>Upload Failed</p>
+                <span>Please try again</span>
               </div>
-            </form>
+            )}
           </div>
-        </div>
-      )}
+
+          {uploadFile && uploadStatus === 'idle' && (
+            <div className="file-preview-box">
+              <div className="file-preview-details">
+                <FileText size={18} style={{ color: 'var(--primary)' }} />
+                <div>
+                  <span>{uploadFile.name}</span>
+                  <p style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>{Math.round(uploadFile.size / 1024)} KB</p>
+                </div>
+              </div>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setUploadFile(null)} style={{ color: 'var(--color-danger)', padding: '4px' }}>
+                <X size={16} />
+              </Button>
+            </div>
+          )}
+
+          <div style={{ marginTop: '16px' }}>
+            <Input 
+              label="Submission Comments / Release Notes" 
+              type="textarea"
+              value={uploadNotes} 
+              onChange={(e) => setUploadNotes(e.target.value)} 
+              placeholder="Specify production links, documentation hashes, or changes made..." 
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
+            <Button type="button" variant="ghost" onClick={() => setShowUploadModal(false)}>Cancel</Button>
+            <Button type="submit" disabled={uploadLoading || !uploadFile}>
+              {uploadLoading ? 'Processing...' : 'Seal Submission'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* SUBMISSION HISTORY VAULT MODAL */}
-      {showHistoryModal && (
-        <div className="modal-backdrop">
-          <div className="modal-content glass-panel animate-fade-in history-modal">
-            <div className="modal-header">
-              <h3>Submission Vault History</h3>
-              <button onClick={() => setShowHistoryModal(false)} className="btn-icon">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="history-timeline">
-              {historyList.length === 0 ? (
-                <p>No historical versions uploaded.</p>
-              ) : (
-                historyList.map((hist) => (
-                  <div key={hist._id} className="history-item glass-panel">
-                    <div className="history-header">
-                      <div>
-                        <h4>Version {hist.version}</h4>
-                        <span className={`badge badge-${hist.status}`}>{hist.status}</span>
-                      </div>
-                      <a href={`/api/deliverables/${hist._id}/download`} className="btn btn-outline btn-sm">
-                        <Download size={14} /> Download ({Math.round(hist.fileSize / 1024)} KB)
-                      </a>
-                    </div>
-                    <p className="file-name-label">File: {hist.fileName}</p>
-                    {hist.notes && <p className="history-notes">Notes: {hist.notes}</p>}
-                    {hist.feedback && <p className="history-feedback">Revision Feedback: {hist.feedback}</p>}
-                    <span className="history-date">Uploaded: {new Date(hist.createdAt).toLocaleString()}</span>
+      <Modal
+        isOpen={showHistoryModal}
+        onClose={() => setShowHistoryModal(false)}
+        title="Submission Vault History"
+        maxWidth="600px"
+      >
+        <div className="history-timeline" style={{ padding: '0px' }}>
+          {historyList.length === 0 ? (
+            <EmptyState
+              icon={History}
+              title="No upload logs"
+              description="No historical versions uploaded to this milestone vault."
+            />
+          ) : (
+            historyList.map((hist) => (
+              <div key={hist._id} className="history-item">
+                <div className="history-header">
+                  <div>
+                    <h4>Version {hist.version}</h4>
+                    <Badge status={hist.status === 'uploaded' ? 'submitted' : hist.status} />
                   </div>
-                ))
-              )}
-            </div>
-          </div>
+                  <a href={`/api/deliverables/${hist._id}/download?token=${getAccessToken()}`} className="btn btn-outline btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', height: '32px' }}>
+                    <Download size={14} /> Download ({Math.round(hist.fileSize / 1024)} KB)
+                  </a>
+                </div>
+                <p className="file-name-label" style={{ fontSize: '13px', fontWeight: '600' }}>File: {hist.fileName}</p>
+                {hist.notes && <p className="history-notes">Notes: {hist.notes}</p>}
+                {hist.feedback && <p className="history-feedback">Revision Feedback: {hist.feedback}</p>}
+                <span className="history-date">Logged: {new Date(hist.createdAt).toLocaleString()}</span>
+              </div>
+            ))
+          )}
         </div>
-      )}
+      </Modal>
 
       {/* DISPUTE RAISING MODAL */}
-      {showDisputeModal && (
-        <div className="modal-backdrop">
-          <div className="modal-content glass-panel animate-fade-in">
-            <div className="modal-header">
-              <h3>File Peer Jury Dispute</h3>
-              <button onClick={() => setShowDisputeModal(false)} className="btn-icon">
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleRaiseDispute}>
-              <p className="modal-danger-info">Warning: Disputes freeze the escrow account. A peer jury of 3 independent jurors will be assigned to review notes, deliverables, and vote on a majority resolution.</p>
-              <div className="form-group">
-                <label>Dispute Reason / Title</label>
-                <input required type="text" value={disputeReason} onChange={(e) => setDisputeReason(e.target.value)} placeholder="e.g. Unfinished scope requirements or placeholder upload" />
-              </div>
-              <div className="form-group">
-                <label>Detailed Evidence Description</label>
-                <textarea required rows="4" value={disputeDesc} onChange={(e) => setDisputeDesc(e.target.value)} placeholder="Describe specifications that were unmet, deliverables that failed, or arguments in favor of your case..."></textarea>
-              </div>
-              <div className="modal-footer">
-                <button type="submit" disabled={disputeLoading} className="btn btn-danger">
-                  {disputeLoading ? 'Filing Dispute...' : 'File Dispute'}
-                </button>
-                <button type="button" onClick={() => setShowDisputeModal(false)} className="btn btn-outline">Cancel</button>
-              </div>
-            </form>
+      <Modal
+        isOpen={showDisputeModal}
+        onClose={() => setShowDisputeModal(false)}
+        title="File Peer Jury Dispute Ballot"
+        maxWidth="500px"
+      >
+        <form onSubmit={handleRaiseDispute} style={{ padding: '0px' }}>
+          <p className="modal-danger-info">Warning: Raising a dispute freezes active escrow releases. A panel of 3 independent jurors will review notes, specifications, and version histories to vote on final release consensus.</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '12px' }}>
+            <Input 
+              label="Dispute Reason / Claim Title" 
+              required 
+              type="text" 
+              value={disputeReason} 
+              onChange={(e) => setDisputeReason(e.target.value)} 
+              placeholder="e.g. Incomplete scope or missing document details" 
+            />
+            <Input 
+              label="Detailed Evidence & Specifications Arguments" 
+              type="textarea"
+              required 
+              value={disputeDesc} 
+              onChange={(e) => setDisputeDesc(e.target.value)} 
+              placeholder="Describe what specifications were unmet, deliverables that failed, or arguments in favor of your case..." 
+            />
           </div>
-        </div>
-      )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' }}>
+            <Button type="button" variant="ghost" onClick={() => setShowDisputeModal(false)}>Cancel</Button>
+            <Button type="submit" variant="danger" disabled={disputeLoading}>
+              {disputeLoading ? 'Filing Dispute...' : 'File Dispute'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

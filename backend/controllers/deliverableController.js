@@ -176,7 +176,7 @@ export const getDeliverableFile = async (req, res, next) => {
     }
 
     // Resolve path and sanitize to prevent path traversal
-    const baseUploadPath = path.resolve('uploads/deliverables');
+    const baseUploadPath = path.resolve('uploads/deliverables') + path.sep;
     const resolvedPath = path.resolve(deliverable.fileUrl);
 
     if (!resolvedPath.startsWith(baseUploadPath)) {

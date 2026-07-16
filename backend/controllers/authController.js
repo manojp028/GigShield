@@ -27,7 +27,7 @@ const sendTokenResponse = (user, statusCode, res) => {
       Date.now() + 7 * 24 * 60 * 60 * 1000 // Matches JWT_REFRESH_EXPIRE (7 days)
     ),
     secure: process.env.NODE_ENV === 'production', // Set to true in prod (HTTPS)
-    sameSite: 'strict', // Mitigates CSRF
+    sameSite: 'lax', // Mitigates CSRF while supporting local cross-port operations
   };
 
   res
@@ -183,7 +183,7 @@ export const logoutUser = async (req, res, next) => {
       httpOnly: true,
       expires: new Date(0), // Set expiry in the past to prompt immediate deletion
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
+      sameSite: 'lax',
     };
 
     res

@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch } from '../utils/api.js';
 import { 
-  BarChart3, 
   DollarSign, 
   Activity, 
   TrendingUp, 
   Calendar, 
   Layers 
 } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
+import { EmptyState } from './ui/EmptyState.jsx';
+import { Loader } from './ui/Loader.jsx';
 
 const AnalyticsView = () => {
   const { user } = useAuth();
@@ -28,7 +30,7 @@ const AnalyticsView = () => {
         } else {
           setError(json.error || 'Failed to load analytics engine');
         }
-      } catch (err) {
+      } catch {
         setError('Connection to analytics service failed');
       } finally {
         setLoading(false);
@@ -39,21 +41,16 @@ const AnalyticsView = () => {
   }, [user]);
 
   if (loading) {
-    return (
-      <div className="dashboard-loading animate-fade-in">
-        <div className="spinner"></div>
-        <p>Loading analytics engine...</p>
-      </div>
-    );
+    return <Loader message="Compiling performance analytics aggregates..." />;
   }
 
   if (error) {
     return (
-      <div className="dashboard-error animate-fade-in">
-        <Activity size={48} className="text-red" />
-        <h3>Analytics Load Interrupted</h3>
-        <p>{error}</p>
-      </div>
+      <EmptyState
+        icon={Activity}
+        title="Analytics Load Interrupted"
+        description={error}
+      />
     );
   }
 
@@ -78,9 +75,9 @@ const AnalyticsView = () => {
       <div className="chart-wrapper">
         <svg viewBox={`0 0 ${width} ${height}`} width="100%" height="100%">
           {/* Y Axis reference lines */}
-          <line x1={padding} y1={padding} x2={width - padding} y2={padding} stroke="rgba(255,255,255,0.05)" strokeWidth={1} />
-          <line x1={padding} y1={padding + chartHeight/2} x2={width - padding} y2={padding + chartHeight/2} stroke="rgba(255,255,255,0.05)" strokeWidth={1} />
-          <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="rgba(255,255,255,0.15)" strokeWidth={1.5} />
+          <line x1={padding} y1={padding} x2={width - padding} y2={padding} stroke="var(--border-color)" opacity="0.6" strokeWidth={1} />
+          <line x1={padding} y1={padding + chartHeight/2} x2={width - padding} y2={padding + chartHeight/2} stroke="var(--border-color)" opacity="0.6" strokeWidth={1} />
+          <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke="var(--text-secondary)" opacity="0.3" strokeWidth={1.5} />
 
           {trendData.map((d, idx) => {
             const barHeight = (d.amount / maxVal) * chartHeight;
@@ -95,7 +92,7 @@ const AnalyticsView = () => {
                   y={y}
                   width={barWidth}
                   height={barHeight}
-                  rx={4}
+                  rx={6}
                   fill="url(#barGradient)"
                   className="chart-bar"
                 >
@@ -105,9 +102,10 @@ const AnalyticsView = () => {
                 <text
                   x={x + barWidth / 2}
                   y={height - 10}
-                  fill="var(--text-dark)"
+                  fill="var(--text-secondary)"
                   fontSize={10}
                   textAnchor="middle"
+                  fontWeight="500"
                 >
                   {d.month.split('-')[1]}/{d.month.split('-')[0].substring(2)}
                 </text>
@@ -117,8 +115,8 @@ const AnalyticsView = () => {
                     x={x + barWidth / 2}
                     y={y - 6}
                     fill="var(--text-primary)"
-                    fontSize={9}
-                    fontWeight="bold"
+                    fontSize={10}
+                    fontWeight="600"
                     textAnchor="middle"
                   >
                     ${d.amount}
@@ -130,8 +128,8 @@ const AnalyticsView = () => {
 
           <defs>
             <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--primary-hover)" />
-              <stop offset="100%" stopColor="var(--primary)" />
+              <stop offset="0%" stopColor="var(--primary)" />
+              <stop offset="100%" stopColor="rgba(37, 99, 235, 0.4)" />
             </linearGradient>
           </defs>
         </svg>
@@ -146,39 +144,44 @@ const AnalyticsView = () => {
 
   return (
     <div className="analytics-view-container animate-fade-in">
-      <div className="dashboard-header">
-        <div>
-          <h1>Reputation & Performance Analytics</h1>
-          <p className="text-muted">Dynamic cryptographic transaction aggregates</p>
-        </div>
+      <div style={{ marginBottom: '24px' }}>
+        <h1 style={{ fontSize: '32px', fontWeight: '700', letterSpacing: '-0.03em', color: 'var(--text-primary)' }}>
+          Reputation & Performance Engine
+        </h1>
+        <p className="text-muted">Dynamic aggregates computed for active vaults and arbitration nodes</p>
       </div>
 
       <div className="grid-3">
         {/* Metric 1 */}
-        <div className="stat-card glass-panel">
-          <DollarSign className="card-icon violet" size={24} />
-          <div>
-            <span>
-              {isClient && 'Total Capital Escrowed'}
-              {isFreelancer && 'Total Validated Earnings'}
-              {isAdmin && 'Total Network Cash Flow'}
-              {isJuror && 'Platform Escrow Pools'}
-            </span>
-            <h2>
+        <Card hoverLift>
+          <CardContent>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="stats-label">
+                {isClient && 'Total Capital Escrowed'}
+                {isFreelancer && 'Total Validated Earnings'}
+                {isAdmin && 'Total Network Cash Flow'}
+                {isJuror && 'Platform Escrow Pools'}
+              </span>
+              <DollarSign size={20} style={{ color: 'var(--primary)' }} />
+            </div>
+            <h2 className="stats-number">
               ${isClient && data.totalSpent}
               {isFreelancer && data.totalEarned}
               {isAdmin && data.totalVolume}
               {isJuror && '12,500'}
             </h2>
-          </div>
-        </div>
+            <p className="text-muted" style={{ fontSize: '12px' }}>Accumulated ledger sum</p>
+          </CardContent>
+        </Card>
 
         {/* Metric 2 */}
-        <div className="stat-card glass-panel">
-          <Activity className="card-icon teal" size={24} />
-          <div>
-            <span>Disputes Integrity Win Rate</span>
-            <h2>
+        <Card hoverLift>
+          <CardContent>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="stats-label">Disputes Integrity Rate</span>
+              <Activity size={20} style={{ color: 'var(--color-success)' }} />
+            </div>
+            <h2 className="stats-number">
               {isAdmin
                 ? `${Math.round((data.disputes.resolved / (data.disputes.total || 1)) * 100)}%`
                 : isJuror
@@ -186,100 +189,116 @@ const AnalyticsView = () => {
                 : `${data.disputesStats.total > 0 ? Math.round((data.disputesStats.won / data.disputesStats.total) * 100) : 100}%`
               }
             </h2>
-          </div>
-        </div>
+            <p className="text-muted" style={{ fontSize: '12px' }}>Based on consensus verdicts</p>
+          </CardContent>
+        </Card>
 
         {/* Metric 3 */}
-        <div className="stat-card glass-panel">
-          <TrendingUp className="card-icon purple" size={24} />
-          <div>
-            <span>Platform Trust Standing</span>
-            <h2>{isJuror ? `${data.reputation} XP` : `${data.reputation || 100} XP`}</h2>
-          </div>
-        </div>
+        <Card hoverLift>
+          <CardContent>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span className="stats-label">Platform Trust Standing</span>
+              <TrendingUp size={20} style={{ color: 'var(--color-warning)' }} />
+            </div>
+            <h2 className="stats-number">
+              {isJuror ? `${data.reputation} XP` : `${data.reputation || 100} XP`}
+            </h2>
+            <p className="text-muted" style={{ fontSize: '12px' }}>Total accumulated reputational XP</p>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="grid-2 mt-24">
         {/* CHART DISPLAY */}
         {!isJuror && (
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <Calendar size={18} className="text-gradient" />
-              <h3>Monthly Transaction Trends</h3>
-            </div>
-            {renderSVGChart(
-              isClient ? data.monthlySpending : isFreelancer ? data.monthlyEarnings : data.monthlyVolume
-            )}
-          </div>
+          <Card>
+            <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Calendar size={18} style={{ color: 'var(--primary)' }} />
+                <CardTitle>Monthly Transaction Trends</CardTitle>
+              </div>
+              <CardDescription>Escrow activity breakdown over past cycles</CardDescription>
+            </CardHeader>
+            <CardContent style={{ padding: '16px 0px 0px 0px' }}>
+              {renderSVGChart(
+                isClient ? data.monthlySpending : isFreelancer ? data.monthlyEarnings : data.monthlyVolume
+              )}
+            </CardContent>
+          </Card>
         )}
 
         {/* DETAILED STATS ROW */}
-        <div className="dashboard-panel glass-panel">
-          <div className="panel-header">
-            <Layers size={18} className="text-gradient" />
-            <h3>Performance Breakdown</h3>
-          </div>
-          <div className="analytics-details-list">
-            {isAdmin ? (
-              <>
-                <div className="stat-row">
-                  <span>Registered Freelancer Nodes</span>
-                  <strong>{data.users.freelancer}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Registered Client Nodes</span>
-                  <strong>{data.users.client}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Decentralized Arbiters</span>
-                  <strong>{data.users.juror}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>System Administrators</span>
-                  <strong>{data.users.admin}</strong>
-                </div>
-              </>
-            ) : isJuror ? (
-              <>
-                <div className="stat-row">
-                  <span>Arbitrated Disputes</span>
-                  <strong>{data.disputesResolved}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Consensus-Aligned Decisions</span>
-                  <strong>{data.correctVotes}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Active Ballots Pending</span>
-                  <strong>{data.activeAssignmentsCount}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Juror Credibility standing</span>
-                  <strong>{data.credibilityScore}%</strong>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="stat-row">
-                  <span>Total Contracts Created</span>
-                  <strong>{data.contractCounts.total}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Active Contracts Pending Delivery</span>
-                  <strong>{data.contractCounts.active}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Successfully Concluded Contracts</span>
-                  <strong>{data.contractCounts.completed}</strong>
-                </div>
-                <div className="stat-row">
-                  <span>Total Arbitration Disputes Handled</span>
-                  <strong>{data.disputesStats.total}</strong>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <Card>
+          <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Layers size={18} style={{ color: 'var(--primary)' }} />
+              <CardTitle>Performance Breakdown</CardTitle>
+            </div>
+            <CardDescription>System auditing metrics</CardDescription>
+          </CardHeader>
+          <CardContent style={{ padding: '16px 0px 0px 0px' }}>
+            <div className="analytics-details-list">
+              {isAdmin ? (
+                <>
+                  <div className="stat-row">
+                    <span>Registered Freelancer Nodes</span>
+                    <strong>{data.users.freelancer}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Registered Client Nodes</span>
+                    <strong>{data.users.client}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Decentralized Arbiters (Jurors)</span>
+                    <strong>{data.users.juror}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>System Administrators</span>
+                    <strong>{data.users.admin}</strong>
+                  </div>
+                </>
+              ) : isJuror ? (
+                <>
+                  <div className="stat-row">
+                    <span>Arbitrated Disputes</span>
+                    <strong>{data.disputesResolved}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Consensus-Aligned Decisions</span>
+                    <strong>{data.correctVotes}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Active Ballots Pending</span>
+                    <strong>{data.activeAssignmentsCount}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Juror Credibility standing</span>
+                    <strong>{data.credibilityScore}%</strong>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="stat-row">
+                    <span>Total Contracts Created</span>
+                    <strong>{data.contractCounts.total}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Active Contracts Pending Delivery</span>
+                    <strong>{data.contractCounts.active}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Successfully Concluded Contracts</span>
+                    <strong>{data.contractCounts.completed}</strong>
+                  </div>
+                  <div className="stat-row">
+                    <span>Total Arbitration Disputes Handled</span>
+                    <strong>{data.disputesStats.total}</strong>
+                  </div>
+                </>
+              )}
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

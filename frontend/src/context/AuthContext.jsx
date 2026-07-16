@@ -24,6 +24,7 @@ export const AuthProvider = ({ children }) => {
         const refreshResponse = await fetch('/api/auth/refresh', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
         });
 
         if (refreshResponse.ok) {
@@ -36,6 +37,7 @@ export const AuthProvider = ({ children }) => {
               'Authorization': `Bearer ${data.accessToken}`,
               'Content-Type': 'application/json',
             },
+            credentials: 'include',
           });
 
           if (meResponse.ok) {

@@ -11,9 +11,11 @@ export const protect = async (req, res, next) => {
     req.headers.authorization.startsWith('Bearer')
   ) {
     token = req.headers.authorization.split(' ')[1];
+  } else if (req.query && req.query.token) {
+    // Fallback for secure file downloads/links that don't support custom headers
+    token = req.query.token;
   }
 
-  // Fallback: check query param or other header if needed, but headers are standard
   if (!token) {
     return res.status(401).json({
       success: false,

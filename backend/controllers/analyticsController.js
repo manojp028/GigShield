@@ -173,6 +173,7 @@ export const getDashboardAnalytics = async (req, res, next) => {
           },
         },
         { $unwind: '$dispute' },
+        { $match: { 'dispute.status': 'resolved' } },
         {
           $group: {
             _id: null,

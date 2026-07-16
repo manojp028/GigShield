@@ -22,6 +22,7 @@ const performTokenRefresh = async () => {
     const response = await fetch(`${BASE_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
     });
 
     if (!response.ok) {
@@ -64,6 +65,7 @@ export const apiFetch = async (endpoint, options = {}) => {
   const fetchOptions = {
     ...options,
     headers,
+    credentials: 'include',
   };
 
   let response = await fetch(url, fetchOptions);
@@ -87,7 +89,7 @@ export const apiFetch = async (endpoint, options = {}) => {
         fetchOptions.headers['Authorization'] = `Bearer ${newToken}`;
         response = await fetch(url, fetchOptions);
       }
-    } catch (e) {
+    } catch {
       // JSON parsing or refresh failed, pass through original response
     }
   }

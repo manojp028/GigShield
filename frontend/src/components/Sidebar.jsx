@@ -8,11 +8,14 @@ import {
   BarChart3, 
   User, 
   Settings, 
-  LogOut, 
-  Bell 
+  LogOut,
+  FolderLock,
+  Layers,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
-const Sidebar = ({ activeTab, setActiveTab }) => {
+const Sidebar = ({ activeTab, setActiveTab, collapsed, setCollapsed }) => {
   const { user, logout } = useAuth();
   const { notifications } = useSocket();
 
@@ -21,17 +24,35 @@ const Sidebar = ({ activeTab, setActiveTab }) => {
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'contracts', label: 'Contracts', icon: FileText },
+    { id: 'milestones', label: 'Milestones', icon: Layers, isSubTab: true },
+    { id: 'vault', label: 'Submission Vault', icon: FolderLock, isSubTab: true },
     { id: 'disputes', label: 'Disputes', icon: ShieldAlert },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'profile', label: 'My Profile', icon: User },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
+  const handleNavClick = (id, isSubTab) => {
+    if (isSubTab) {
+      // Map Milestones and Submission Vault directly to the Contracts tab
+      setActiveTab('contracts');
+    } else {
+      setActiveTab(id);
+    }
+  };
+
+  const getIsActive = (item) => {
+    if (item.isSubTab) {
+      return false; // Subtabs are visually secondary
+    }
+    return activeTab === item.id;
+  };
+
   return (
-    <aside className="sidebar glass-panel">
+    <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       <div className="sidebar-brand">
-        <ShieldAlert className="brand-icon text-gradient" size={28} />
-        <h2>Gig<span className="text-gradient">Shield</span></h2>
+        <ShieldAlert className="brand-icon" size={28} style={{ color: 'var(--primary)' }} />
+        <h2>Gig<span style={{ color: 'var(--primary)' }}>Shield</span></h2>
       </div>
 
       {user && (
@@ -47,13 +68,20 @@ const Sidebar = ({ activeTab, setActiveTab }) => {
       <nav className="sidebar-nav">
         {menuItems.map((item) => {
           const Icon = item.icon;
+          const isActive = getIsActive(item);
+          
           return (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
+              onClick={() => handleNavClick(item.id, item.isSubTab)}
+              className={`nav-item ${isActive ? 'active' : ''}`}
+              title={item.label}
+              style={{
+                paddingLeft: item.isSubTab && !collapsed ? '28px' : '14px',
+                opacity: item.isSubTab ? 0.75 : 1
+              }}
             >
-              <Icon size={20} />
+              <Icon size={18} />
               <span>{item.label}</span>
               {item.id === 'dashboard' && unreadCount > 0 && (
                 <span className="nav-badge">{unreadCount}</span>
@@ -64,8 +92,8 @@ const Sidebar = ({ activeTab, setActiveTab }) => {
       </nav>
 
       <div className="sidebar-footer">
-        <button onClick={logout} className="nav-item logout-btn">
-          <LogOut size={20} />
+        <button onClick={logout} className="nav-item logout-btn" title="Sign Out">
+          <LogOut size={18} />
           <span>Sign Out</span>
         </button>
       </div>

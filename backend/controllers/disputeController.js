@@ -153,10 +153,16 @@ export const getDisputes = async (req, res, next) => {
   try {
     const userId = req.user._id;
 
-    // Retrieve disputes where user is client/freelancer of parent contract OR assigned juror
+    // Find all contracts where the user is client or freelancer
+    const userContracts = await Contract.find({
+      $or: [{ client: userId }, { freelancer: userId }],
+    }).select('_id');
+    const contractIds = userContracts.map((c) => c._id);
+
+    // Retrieve disputes associated with those contracts OR where user is assigned juror
     const disputes = await Dispute.find({
       $or: [
-        { raisedBy: userId },
+        { contractId: { $in: contractIds } },
         { assignedJurors: userId },
       ],
     })
@@ -373,10 +379,18 @@ export const voteDispute = async (req, res, next) => {
       // Update Freelancer reputation
       if (winner === 'client') {
         // Freelancer submitted sub-par work resulting in lost dispute
-        await User.findByIdAndUpdate(contract.freelancer, { $inc: { reputation: -15 } });
+        const freelancer = await User.findById(contract.freelancer);
+        if (freelancer) {
+          freelancer.reputation = Math.max(0, freelancer.reputation - 15);
+          await freelancer.save();
+        }
       } else if (winner === 'freelancer') {
         // Freelancer successfully defended quality of work
-        await User.findByIdAndUpdate(contract.freelancer, { $inc: { reputation: 10 } });
+        const freelancer = await User.findById(contract.freelancer);
+        if (freelancer) {
+          freelancer.reputation += 10;
+          await freelancer.save();
+        }
       }
 
       // Update Juror scores
@@ -384,13 +398,15 @@ export const voteDispute = async (req, res, next) => {
         const isWithMajority = singleVote.vote === winner;
         const rewardAmount = isWithMajority ? 15 : -10;
         
-        await User.findByIdAndUpdate(singleVote.jurorId, {
-          $inc: { 
-            reputation: rewardAmount,
-            'jurorStats.disputesResolved': 1,
-            'jurorStats.correctVotes': isWithMajority ? 1 : 0
+        const juror = await User.findById(singleVote.jurorId);
+        if (juror) {
+          juror.reputation = Math.max(0, juror.reputation + rewardAmount);
+          juror.jurorStats.disputesResolved += 1;
+          if (isWithMajority) {
+            juror.jurorStats.correctVotes += 1;
           }
-        });
+          await juror.save();
+        }
       }
 
       // Notify parties of final resolution

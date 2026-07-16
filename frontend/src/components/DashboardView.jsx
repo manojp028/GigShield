@@ -8,15 +8,22 @@ import {
   CheckCircle2, 
   ShieldAlert, 
   Award, 
-  Percent, 
-  Layers, 
-  Clock, 
-  TrendingUp 
+  Bell, 
+  TrendingUp, 
+  Users, 
+  Activity, 
+  History,
+  FolderOpen
 } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
+import { Button } from './ui/Button.jsx';
+import { Badge } from './ui/Badge.jsx';
+import { EmptyState } from './ui/EmptyState.jsx';
+import { Loader } from './ui/Loader.jsx';
 
 const DashboardView = () => {
   const { user } = useAuth();
-  const { notifications, markAllAsRead, clearNotifications } = useSocket();
+  const { notifications, clearNotifications } = useSocket();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -34,7 +41,7 @@ const DashboardView = () => {
         } else {
           setError(data.error || 'Failed to fetch dashboard data');
         }
-      } catch (err) {
+      } catch {
         setError('Failed to fetch dashboard data');
       } finally {
         setLoading(false);
@@ -44,24 +51,19 @@ const DashboardView = () => {
     if (user) {
       fetchStats();
     }
-  }, [user, notifications]); // Reload stats when notifications arrive (real-time updates!)
+  }, [user, notifications]); // Reload stats when notifications arrive
 
   if (loading) {
-    return (
-      <div className="dashboard-loading animate-fade-in">
-        <div className="spinner"></div>
-        <p>Analyzing vault metrics...</p>
-      </div>
-    );
+    return <Loader message="Analyzing secure ledger vault records..." />;
   }
 
   if (error) {
     return (
-      <div className="dashboard-error animate-fade-in">
-        <ShieldAlert size={48} className="text-red" />
-        <h3>System Diagnostics Failure</h3>
-        <p>{error}</p>
-      </div>
+      <EmptyState
+        icon={ShieldAlert}
+        title="Ledger Diagnostics Failure"
+        description={error}
+      />
     );
   }
 
@@ -69,66 +71,87 @@ const DashboardView = () => {
   if (user.role === 'client') {
     return (
       <div className="dashboard-container animate-fade-in">
-        <div className="dashboard-header">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
           <div>
-            <h1>Client Security Vault</h1>
-            <p className="text-muted">Protecting your milestone escrow releases</p>
+            <h1 style={{ fontSize: '32px', fontWeight: '700', letterSpacing: '-0.03em', color: 'var(--text-primary)' }}>
+              Client Workspace
+            </h1>
+            <p className="text-muted">Manage your decentralized milestone escrow accounts</p>
           </div>
-          <div className="reputation-badge glass-panel">
-            <Award className="text-gradient" size={24} />
-            <div>
-              <span>Escrow Rep</span>
-              <h4>{stats.reputation} XP</h4>
-            </div>
+          <div className="reputation-score-badge">
+            <Award size={18} style={{ color: 'var(--primary)' }} />
+            <span>Escrow Rep: <strong>{stats.reputation} XP</strong></span>
           </div>
         </div>
 
         <div className="grid-4">
-          <div className="stat-card glass-panel">
-            <DollarSign className="card-icon violet" size={24} />
-            <div>
-              <span>Total Capital Released</span>
-              <h2>${stats.totalSpent}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <Briefcase className="card-icon teal" size={24} />
-            <div>
-              <span>Active Contracts</span>
-              <h2>{stats.contractCounts.active}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <CheckCircle2 className="card-icon purple" size={24} />
-            <div>
-              <span>Completed Contracts</span>
-              <h2>{stats.contractCounts.completed}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <ShieldAlert className="card-icon red" size={24} />
-            <div>
-              <span>Disputes Raised</span>
-              <h2>{stats.disputesStats.total}</h2>
-            </div>
-          </div>
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Capital Transacted</span>
+                <DollarSign size={20} style={{ color: 'var(--primary)' }} />
+              </div>
+              <h2 className="stats-number">${stats.totalSpent}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Total funds processed</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Active Vaults</span>
+                <Briefcase size={20} style={{ color: 'var(--color-info)' }} />
+              </div>
+              <h2 className="stats-number">{stats.contractCounts.active}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>In progress escrows</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Completed Escrows</span>
+                <CheckCircle2 size={20} style={{ color: 'var(--color-success)' }} />
+              </div>
+              <h2 className="stats-number">{stats.contractCounts.completed}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Successfully finalized</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Disputes Raised</span>
+                <ShieldAlert size={20} style={{ color: 'var(--color-danger)' }} />
+              </div>
+              <h2 className="stats-number">{stats.disputesStats.total}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Requires arbitration</p>
+            </CardContent>
+          </Card>
         </div>
 
         <div className="grid-2">
-          {/* Recent Live System Alerts */}
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Live Security Logs</h3>
-              <button onClick={clearNotifications} className="btn-text">Flush Log</button>
-            </div>
-            <div className="alerts-list">
+          {/* Live activity log */}
+          <Card style={{ padding: '0px' }}>
+            <CardHeader style={{ margin: '0', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <CardTitle>Vault Event Stream</CardTitle>
+                <CardDescription>Real-time node messages</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={clearNotifications} icon={<History size={14} />}>
+                Clear Events
+              </Button>
+            </CardHeader>
+            <div style={{ padding: '24px' }} className="alerts-list">
               {notifications.length === 0 ? (
-                <div className="empty-state">
-                  <p>All nodes operational. No warnings logged.</p>
-                </div>
+                <EmptyState
+                  icon={Bell}
+                  title="No incoming alerts"
+                  description="All nodes are fully synchronized. No warning logs."
+                />
               ) : (
                 notifications.map((n) => (
-                  <div key={n.id} className="alert-item">
+                  <div key={n.id} className="alert-item animate-fade-in">
                     <span className="alert-dot"></span>
                     <div className="alert-content">
                       <p>{n.message}</p>
@@ -138,28 +161,31 @@ const DashboardView = () => {
                 ))
               )}
             </div>
-          </div>
+          </Card>
 
-          {/* Spend Analytics Summary */}
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Dispute Resolution Statistics</h3>
-            </div>
-            <div className="disputes-pie">
-              <div className="pie-row">
-                <span>Disputes Won</span>
-                <span className="badge badge-active">{stats.disputesStats.won}</span>
+          {/* Dispute breakdown */}
+          <Card>
+            <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+              <CardTitle>Resolution Tracker</CardTitle>
+              <CardDescription>Arbitration historical results</CardDescription>
+            </CardHeader>
+            <CardContent style={{ padding: '12px 0px' }}>
+              <div className="disputes-pie">
+                <div className="pie-row">
+                  <span>Disputes Defended (Won)</span>
+                  <Badge status="completed">{stats.disputesStats.won}</Badge>
+                </div>
+                <div className="pie-row">
+                  <span>Disputes Lost</span>
+                  <Badge status="rejected">{stats.disputesStats.lost}</Badge>
+                </div>
+                <div className="pie-row">
+                  <span>Currently Under Audit (Active)</span>
+                  <Badge status="submitted">{stats.disputesStats.active}</Badge>
+                </div>
               </div>
-              <div className="pie-row">
-                <span>Disputes Lost</span>
-                <span className="badge badge-rejected">{stats.disputesStats.lost}</span>
-              </div>
-              <div className="pie-row">
-                <span>Under Voting</span>
-                <span className="badge badge-pending">{stats.disputesStats.active}</span>
-              </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     );
@@ -169,70 +195,91 @@ const DashboardView = () => {
   if (user.role === 'freelancer') {
     return (
       <div className="dashboard-container animate-fade-in">
-        <div className="dashboard-header">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
           <div>
-            <h1>Freelancer Ledger</h1>
-            <p className="text-muted">Secure deposit validation and vault status</p>
+            <h1 style={{ fontSize: '32px', fontWeight: '700', letterSpacing: '-0.03em', color: 'var(--text-primary)' }}>
+              Freelancer Ledger
+            </h1>
+            <p className="text-muted">Track completed milestones, submission history, and reputation scores</p>
           </div>
-          <div className="reputation-badge glass-panel">
-            <Award className="text-gradient-secondary" size={24} />
-            <div>
-              <span>Freelancer Score</span>
-              <h4>{stats.reputation} XP</h4>
-            </div>
+          <div className="reputation-score-badge">
+            <Award size={18} style={{ color: 'var(--color-success)' }} />
+            <span>Reputation Score: <strong>{stats.reputation} XP</strong></span>
           </div>
         </div>
 
         <div className="grid-4">
-          <div className="stat-card glass-panel">
-            <DollarSign className="card-icon teal" size={24} />
-            <div>
-              <span>Validated Earnings</span>
-              <h2>${stats.totalEarned}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <Briefcase className="card-icon violet" size={24} />
-            <div>
-              <span>Pending Proposals</span>
-              <h2>{stats.contractCounts.proposed}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <CheckCircle2 className="card-icon purple" size={24} />
-            <div>
-              <span>Active Contracts</span>
-              <h2>{stats.contractCounts.active}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <ShieldAlert className="card-icon red" size={24} />
-            <div>
-              <span>Dispute Win Rate</span>
-              <h2>
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Validated Earnings</span>
+                <DollarSign size={20} style={{ color: 'var(--color-success)' }} />
+              </div>
+              <h2 className="stats-number">${stats.totalEarned}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Released into wallet</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Pending Proposals</span>
+                <Briefcase size={20} style={{ color: 'var(--color-warning)' }} />
+              </div>
+              <h2 className="stats-number">{stats.contractCounts.proposed}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Awaiting signature</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Active Contracts</span>
+                <FolderOpen size={20} style={{ color: 'var(--primary)' }} />
+              </div>
+              <h2 className="stats-number">{stats.contractCounts.active}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Milestones in progress</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Dispute Win Rate</span>
+                <ShieldAlert size={20} style={{ color: 'var(--color-danger)' }} />
+              </div>
+              <h2 className="stats-number">
                 {stats.disputesStats.total > 0
-                  ? Math.round((stats.disputesStats.won / stats.disputesStats.total) * 100)
-                  : 100}%
+                  ? `${Math.round((stats.disputesStats.won / stats.disputesStats.total) * 100)}%`
+                  : '100%'}
               </h2>
-            </div>
-          </div>
+              <p className="text-muted" style={{ fontSize: '12px' }}>From resolved disputes</p>
+            </CardContent>
+          </Card>
         </div>
 
         <div className="grid-2">
           {/* Notifications feed */}
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Vault Live Activity</h3>
-              <button onClick={clearNotifications} className="btn-text">Flush Log</button>
-            </div>
-            <div className="alerts-list">
+          <Card style={{ padding: '0px' }}>
+            <CardHeader style={{ margin: '0', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <CardTitle>Security Notifications</CardTitle>
+                <CardDescription>Escrow event details</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={clearNotifications} icon={<History size={14} />}>
+                Clear logs
+              </Button>
+            </CardHeader>
+            <div style={{ padding: '24px' }} className="alerts-list">
               {notifications.length === 0 ? (
-                <div className="empty-state">
-                  <p>All nodes operational. No incoming milestones pending.</p>
-                </div>
+                <EmptyState
+                  icon={Bell}
+                  title="No new alerts"
+                  description="All milestone nodes are synchronized."
+                />
               ) : (
                 notifications.map((n) => (
-                  <div key={n.id} className="alert-item">
+                  <div key={n.id} className="alert-item animate-fade-in">
                     <span className="alert-dot alert-dot-freelancer"></span>
                     <div className="alert-content">
                       <p>{n.message}</p>
@@ -242,28 +289,31 @@ const DashboardView = () => {
                 ))
               )}
             </div>
-          </div>
+          </Card>
 
-          {/* Freelancer Dispute Stats */}
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Dispute Resolution Tracker</h3>
-            </div>
-            <div className="disputes-pie">
-              <div className="pie-row">
-                <span>Contracts Completed</span>
-                <span className="badge badge-active">{stats.contractCounts.completed}</span>
+          {/* Dispute breakdown */}
+          <Card>
+            <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+              <CardTitle>Disputes Standing</CardTitle>
+              <CardDescription>Peer jury review metrics</CardDescription>
+            </CardHeader>
+            <CardContent style={{ padding: '12px 0px' }}>
+              <div className="disputes-pie">
+                <div className="pie-row">
+                  <span>Disputes Won (Released)</span>
+                  <Badge status="completed">{stats.disputesStats.won}</Badge>
+                </div>
+                <div className="pie-row">
+                  <span>Disputes Lost (Refunded)</span>
+                  <Badge status="rejected">{stats.disputesStats.lost}</Badge>
+                </div>
+                <div className="pie-row">
+                  <span>Disputes Pending Vote</span>
+                  <Badge status="submitted">{stats.disputesStats.active}</Badge>
+                </div>
               </div>
-              <div className="pie-row">
-                <span>Disputes Successfully Defended</span>
-                <span className="badge badge-active">{stats.disputesStats.won}</span>
-              </div>
-              <div className="pie-row">
-                <span>Disputes Lost</span>
-                <span className="badge badge-rejected">{stats.disputesStats.lost}</span>
-              </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     );
@@ -273,66 +323,77 @@ const DashboardView = () => {
   if (user.role === 'juror') {
     return (
       <div className="dashboard-container animate-fade-in">
-        <div className="dashboard-header">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
           <div>
-            <h1>Juror Arbitration Deck</h1>
-            <p className="text-muted">Impartial decentralized dispute resolution console</p>
+            <h1 style={{ fontSize: '32px', fontWeight: '700', letterSpacing: '-0.03em', color: 'var(--text-primary)' }}>
+              Juror Ballot Court
+            </h1>
+            <p className="text-muted">Vote on milestone disputes based on cryptographically mapped evidence</p>
           </div>
-          <div className="reputation-badge glass-panel">
-            <Award className="text-gradient" size={24} />
-            <div>
-              <span>Juror Credibility</span>
-              <h4>{stats.credibilityScore}%</h4>
-            </div>
+          <div className="reputation-score-badge">
+            <Award size={18} style={{ color: 'var(--color-warning)' }} />
+            <span>Juror Rep: <strong>{stats.reputation} XP</strong></span>
           </div>
         </div>
 
-        <div className="grid-4">
-          <div className="stat-card glass-panel">
-            <Percent className="card-icon violet" size={24} />
-            <div>
-              <span>Credibility Score</span>
-              <h2>{stats.credibilityScore}%</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <Layers className="card-icon teal" size={24} />
-            <div>
-              <span>Disputes Resolved</span>
-              <h2>{stats.disputesResolved}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <CheckCircle2 className="card-icon purple" size={24} />
-            <div>
-              <span>Correct Decisions</span>
-              <h2>{stats.correctVotes}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <ShieldAlert className="card-icon amber" size={24} />
-            <div>
-              <span>Assigned Ballots</span>
-              <h2>{stats.activeAssignmentsCount}</h2>
-            </div>
-          </div>
+        <div className="grid-3">
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Credibility Standing</span>
+                <TrendingUp size={20} style={{ color: 'var(--color-success)' }} />
+              </div>
+              <h2 className="stats-number">{stats.credibilityScore}%</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Aligned with consensus decisions</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Arbitrated Ballots</span>
+                <CheckCircle2 size={20} style={{ color: 'var(--primary)' }} />
+              </div>
+              <h2 className="stats-number">{stats.disputesResolved}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Total closed votes</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Active Assignments</span>
+                <ShieldAlert size={20} style={{ color: 'var(--color-warning)' }} />
+              </div>
+              <h2 className="stats-number">{stats.activeAssignmentsCount}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Pending ballot inputs</p>
+            </CardContent>
+          </Card>
         </div>
 
         <div className="grid-2">
-          {/* Active Juror Alerts */}
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Live Arbitration Alerts</h3>
-            </div>
-            <div className="alerts-list">
-              {notifications.filter(n => n.type === 'juror_assigned').length === 0 ? (
-                <div className="empty-state">
-                  <p>No new disputes require your signature at this time.</p>
-                </div>
+          {/* Notifications feed */}
+          <Card style={{ padding: '0px' }}>
+            <CardHeader style={{ margin: '0', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <CardTitle>Court Activity Log</CardTitle>
+                <CardDescription>Recent court assignments</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={clearNotifications} icon={<History size={14} />}>
+                Clear
+              </Button>
+            </CardHeader>
+            <div style={{ padding: '24px' }} className="alerts-list">
+              {notifications.length === 0 ? (
+                <EmptyState
+                  icon={Bell}
+                  title="No new summons"
+                  description="You are not summoned for any pending disputes."
+                />
               ) : (
-                notifications.filter(n => n.type === 'juror_assigned').map((n) => (
-                  <div key={n.id} className="alert-item alert-active-jury">
-                    <span className="alert-dot alert-dot-juror"></span>
+                notifications.map((n) => (
+                  <div key={n.id} className="alert-item animate-fade-in">
+                    <span className="alert-dot" style={{ backgroundColor: 'var(--color-warning)' }}></span>
                     <div className="alert-content">
                       <p>{n.message}</p>
                       <span>{new Date(n.timestamp).toLocaleTimeString()}</span>
@@ -341,23 +402,23 @@ const DashboardView = () => {
                 ))
               )}
             </div>
-          </div>
+          </Card>
 
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Decentralized Peer Jury Protocol</h3>
-            </div>
-            <div className="juror-rules">
-              <p>Your voting integrity directly impacts your reputation and eligibility for future disputes.</p>
-              <ul>
-                <li>Review submitted work files and notes objectively.</li>
-                <li>Compare delivery against contract milestones.</li>
-                <li>Vote honestly in favor of client or freelancer.</li>
-                <li>Voting with the majority rewards <strong>+15 Reputation XP</strong>.</li>
-                <li>Voting with the minority penalizes <strong>-10 Reputation XP</strong>.</li>
+          {/* Guidelines */}
+          <Card>
+            <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+              <CardTitle>Arbitration Guidelines</CardTitle>
+              <CardDescription>Best practices for decentralized peer jurors</CardDescription>
+            </CardHeader>
+            <CardContent style={{ padding: '16px 0px', fontSize: '14px', lineHeight: '1.6', color: 'var(--text-secondary)' }}>
+              <ul style={{ paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <li>Inspect all uploaded version logs in the milestone history before voting.</li>
+                <li>Evaluate evidence against the initial Contract Scope of Work specifications.</li>
+                <li>Write clear reasoning comments—they are stored cryptographically for transparency.</li>
+                <li>Consensus votes award +15 XP. Dissenting votes deduct -10 XP from reputation standings.</li>
               </ul>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     );
@@ -367,94 +428,127 @@ const DashboardView = () => {
   if (user.role === 'admin') {
     return (
       <div className="dashboard-container animate-fade-in">
-        <div className="dashboard-header">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
           <div>
-            <h1>GigShield Command Center</h1>
-            <p className="text-muted">Global system operations and transacted volume ledger</p>
+            <h1 style={{ fontSize: '32px', fontWeight: '700', letterSpacing: '-0.03em', color: 'var(--text-primary)' }}>
+              Network Control Console
+            </h1>
+            <p className="text-muted">Global analytics metrics for GigShield systems</p>
+          </div>
+          <div className="reputation-score-badge" style={{ borderColor: 'var(--color-success)' }}>
+            <Activity size={18} style={{ color: 'var(--color-success)' }} />
+            <span>Network Health: <strong>100% OPERATIONAL</strong></span>
           </div>
         </div>
 
         <div className="grid-4">
-          <div className="stat-card glass-panel">
-            <DollarSign className="card-icon violet" size={24} />
-            <div>
-              <span>Transacted Volume</span>
-              <h2>${stats.totalVolume}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <TrendingUp className="card-icon teal" size={24} />
-            <div>
-              <span>Avg Contract Size</span>
-              <h2>${stats.averageContractValue}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <Briefcase className="card-icon purple" size={24} />
-            <div>
-              <span>Active Disputes</span>
-              <h2>{stats.disputes.active}</h2>
-            </div>
-          </div>
-          <div className="stat-card glass-panel">
-            <Award className="card-icon amber" size={24} />
-            <div>
-              <span>Resolved Disputes</span>
-              <h2>{stats.disputes.resolved}</h2>
-            </div>
-          </div>
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Network Capital Flow</span>
+                <DollarSign size={20} style={{ color: 'var(--primary)' }} />
+              </div>
+              <h2 className="stats-number">${stats.totalVolume}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Accumulated budget volume</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Registered Node IDs</span>
+                <Users size={20} style={{ color: 'var(--color-info)' }} />
+              </div>
+              <h2 className="stats-number">
+                {stats.users.client + stats.users.freelancer + stats.users.juror + stats.users.admin}
+              </h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Active identities in DB</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Active Dispute Claims</span>
+                <ShieldAlert size={20} style={{ color: 'var(--color-danger)' }} />
+              </div>
+              <h2 className="stats-number">{stats.disputes.active}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>In progress trials</p>
+            </CardContent>
+          </Card>
+
+          <Card hoverLift>
+            <CardContent>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="stats-label">Resolved Disputes</span>
+                <CheckCircle2 size={20} style={{ color: 'var(--color-success)' }} />
+              </div>
+              <h2 className="stats-number">{stats.disputes.resolved}</h2>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Verdict decisions finalized</p>
+            </CardContent>
+          </Card>
         </div>
 
         <div className="grid-2">
-          {/* User breakdown panel */}
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Network Demographic Breakdown</h3>
+          {/* Live system logs */}
+          <Card style={{ padding: '0px' }}>
+            <CardHeader style={{ margin: '0', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <CardTitle>System Activity Logs</CardTitle>
+                <CardDescription>Global daemon notifications</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={clearNotifications} icon={<History size={14} />}>
+                Clear
+              </Button>
+            </CardHeader>
+            <div style={{ padding: '24px' }} className="alerts-list">
+              {notifications.length === 0 ? (
+                <EmptyState
+                  icon={Bell}
+                  title="No warnings logged"
+                  description="All server processes and network connections normal."
+                />
+              ) : (
+                notifications.map((n) => (
+                  <div key={n.id} className="alert-item animate-fade-in">
+                    <span className="alert-dot" style={{ backgroundColor: 'var(--primary)' }}></span>
+                    <div className="alert-content">
+                      <p>{n.message}</p>
+                      <span>{new Date(n.timestamp).toLocaleTimeString()}</span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
-            <div className="disputes-pie">
-              <div className="pie-row">
-                <span>Clients</span>
-                <span className="badge badge-active">{stats.users.client}</span>
-              </div>
-              <div className="pie-row">
-                <span>Freelancers</span>
-                <span className="badge badge-active">{stats.users.freelancer}</span>
-              </div>
-              <div className="pie-row">
-                <span>Jury Panelists</span>
-                <span className="badge badge-pending">{stats.users.juror}</span>
-              </div>
-              <div className="pie-row">
-                <span>Administrators</span>
-                <span className="badge badge-completed">{stats.users.admin}</span>
-              </div>
-            </div>
-          </div>
+          </Card>
 
-          {/* Global System Stats */}
-          <div className="dashboard-panel glass-panel">
-            <div className="panel-header">
-              <h3>Contracts Global Ledger</h3>
-            </div>
-            <div className="disputes-pie">
-              <div className="pie-row">
-                <span>Active Contracts</span>
-                <span className="badge badge-active">{stats.contracts.active}</span>
+          {/* User registration breakdown */}
+          <Card>
+            <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+              <CardTitle>Identity Nodes Census</CardTitle>
+              <CardDescription>User role distributions</CardDescription>
+            </CardHeader>
+            <CardContent style={{ padding: '12px 0px' }}>
+              <div className="disputes-pie">
+                <div className="pie-row">
+                  <span>Client Nodes</span>
+                  <strong>{stats.users.client}</strong>
+                </div>
+                <div className="pie-row">
+                  <span>Freelancer Nodes</span>
+                  <strong>{stats.users.freelancer}</strong>
+                </div>
+                <div className="pie-row">
+                  <span>Decentralized Arbiters (Jurors)</span>
+                  <strong>{stats.users.juror}</strong>
+                </div>
+                <div className="pie-row">
+                  <span>Administrators</span>
+                  <strong>{stats.users.admin}</strong>
+                </div>
               </div>
-              <div className="pie-row">
-                <span>Completed Contracts</span>
-                <span className="badge badge-completed">{stats.contracts.completed}</span>
-              </div>
-              <div className="pie-row">
-                <span>Cancelled Contracts</span>
-                <span className="badge badge-rejected">{stats.contracts.cancelled}</span>
-              </div>
-              <div className="pie-row">
-                <span>Disputed Contracts</span>
-                <span className="badge badge-rejected">{stats.contracts.disputed}</span>
-              </div>
-            </div>
-          </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     );

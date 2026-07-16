@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { apiFetch, setAccessToken } from '../utils/api.js';
-import { Settings, Shield, RefreshCw, Server, ToggleLeft } from 'lucide-react';
+import { Shield, RefreshCw, Server, Check } from 'lucide-react';
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
+import { Button } from './ui/Button.jsx';
+import { Input } from './ui/Input.jsx';
 
 const SettingsView = () => {
   const { user, fetchProfile } = useAuth();
@@ -26,7 +29,7 @@ const SettingsView = () => {
       } else {
         alert(data.error || 'Failed to switch role');
       }
-    } catch (err) {
+    } catch {
       alert('Error switching role');
     } finally {
       setSwitching(false);
@@ -35,69 +38,86 @@ const SettingsView = () => {
 
   return (
     <div className="settings-container animate-fade-in">
-      <div className="dashboard-header">
-        <div>
-          <h1>System Control Settings</h1>
-          <p className="text-muted">Configure your local node environment and simulation controls</p>
-        </div>
+      <div style={{ marginBottom: '24px' }}>
+        <h1 style={{ fontSize: '32px', fontWeight: '700', letterSpacing: '-0.03em', color: 'var(--text-primary)' }}>
+          System Control Center
+        </h1>
+        <p className="text-muted">Configure your local node environment and simulation controls</p>
       </div>
 
       <div className="grid-2">
         {/* Role Switching Panel */}
-        <div className="settings-card glass-panel">
-          <div className="panel-header">
-            <Shield className="text-gradient" size={24} />
-            <h3>Technical Auditor Console</h3>
-          </div>
+        <Card>
+          <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Shield size={20} style={{ color: 'var(--primary)' }} />
+              <CardTitle>Technical Auditor Console</CardTitle>
+            </div>
+            <CardDescription>Simulate multiple identities locally</CardDescription>
+          </CardHeader>
           
-          <form onSubmit={handleRoleSwitch} className="role-switch-form">
+          <CardContent style={{ padding: '16px 0px 0px 0px' }}>
             <p className="settings-desc">
               <strong>Grading / Testing Utility:</strong> Instant role swapping modifies the node role directly in the database and unseals a new signed JWT session token. Use this to simulate end-to-end user loops between clients, freelancers, and arbiters without logging out.
             </p>
 
-            <div className="form-group">
-              <label>Select Active Node Role</label>
-              <select value={activeRole} onChange={(e) => setActiveRole(e.target.value)}>
+            <form onSubmit={handleRoleSwitch} style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '0px' }}>
+              <Input
+                label="Select Active Node Role"
+                type="select"
+                value={activeRole}
+                onChange={(e) => setActiveRole(e.target.value)}
+              >
                 <option value="client">Client Node (Milestone Creator)</option>
                 <option value="freelancer">Freelancer Node (Deliverable Submitter)</option>
                 <option value="juror">Decentralized Juror Node (Arbiter)</option>
                 <option value="admin">System Administrator Node</option>
-              </select>
-            </div>
+              </Input>
 
-            <button type="submit" disabled={switching} className="btn btn-primary">
-              <RefreshCw size={16} className={switching ? 'spin' : ''} />
-              {switching ? 'Swapping Nodes...' : 'Swap Node Identity'}
-            </button>
-          </form>
-        </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: '8px' }}>
+                <Button type="submit" loading={switching} icon={<RefreshCw size={16} className={switching ? 'animate-spin' : ''} />}>
+                  {switching ? 'Swapping Nodes...' : 'Swap Node Identity'}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
 
         {/* Server status panel */}
-        <div className="settings-card glass-panel">
-          <div className="panel-header">
-            <Server className="text-gradient" size={24} />
-            <h3>System Architecture Status</h3>
-          </div>
+        <Card>
+          <CardHeader style={{ padding: '0px', paddingBottom: '16px', borderBottom: '1px solid var(--border-color)', margin: '0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Server size={20} style={{ color: 'var(--color-success)' }} />
+              <CardTitle>System Architecture Status</CardTitle>
+            </div>
+            <CardDescription>Real-time microservices connections logs</CardDescription>
+          </CardHeader>
 
-          <div className="system-status-list">
-            <div className="status-row">
-              <span>Database Connection</span>
-              <span className="status-indicator green">ACTIVE</span>
+          <CardContent style={{ padding: '16px 0px 0px 0px' }}>
+            <div className="system-status-list" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div className="status-row">
+                <span>Database Connection</span>
+                <span className="status-indicator green" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Check size={12} /> ACTIVE
+                </span>
+              </div>
+              <div className="status-row">
+                <span>Socket.IO Daemon</span>
+                <span className="status-indicator green" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Check size={12} /> LISTENING
+                </span>
+              </div>
+              <div className="status-row">
+                <span>Encryption Signature</span>
+                <strong style={{ fontSize: '13px' }}>HMAC-SHA256</strong>
+              </div>
+              <div className="status-row">
+                <span>Deliverables Storage Vault</span>
+                <strong style={{ fontSize: '13px' }}>Multer Disk Storage</strong>
+              </div>
             </div>
-            <div className="status-row">
-              <span>Socket.IO Daemon</span>
-              <span className="status-indicator green">LISTENING</span>
-            </div>
-            <div className="status-row">
-              <span>Encryption Level</span>
-              <strong>HMAC-SHA256</strong>
-            </div>
-            <div className="status-row">
-              <span>Deliverables Storage</span>
-              <strong>Multer disk / Cloudinary</strong>
-            </div>
-          </div>
-        </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

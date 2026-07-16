@@ -25,10 +25,26 @@ const storage = multer.diskStorage({
   },
 });
 
+// Map MIME types to allowed extensions to prevent extension spoofing
+const MIME_TO_EXTENSIONS = {
+  'image/jpeg': ['.jpg', '.jpeg'],
+  'image/png': ['.png'],
+  'application/pdf': ['.pdf'],
+  'application/zip': ['.zip'],
+  'application/x-zip-compressed': ['.zip'],
+  'text/plain': ['.txt'],
+};
+
 // File filter for security
 const fileFilter = (req, file, cb) => {
   if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
-    cb(null, true);
+    const fileExt = path.extname(file.originalname).toLowerCase();
+    const expectedExtensions = MIME_TO_EXTENSIONS[file.mimetype];
+    if (expectedExtensions && expectedExtensions.includes(fileExt)) {
+      cb(null, true);
+    } else {
+      cb(new Error(`File extension '${fileExt}' does not match file type '${file.mimetype}'.`), false);
+    }
   } else {
     cb(new Error(`File type '${file.mimetype}' is not allowed. Only JPEG, PNG, PDF, ZIP, and TXT are supported.`), false);
   }

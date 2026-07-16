@@ -2,16 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { SocketProvider, useSocket } from './context/SocketContext.jsx';
 import Sidebar from './components/Sidebar.jsx';
+import Navbar from './components/Navbar.jsx';
 import DashboardView from './components/DashboardView.jsx';
 import ContractsView from './components/ContractsView.jsx';
 import DisputesView from './components/DisputesView.jsx';
 import AnalyticsView from './components/AnalyticsView.jsx';
 import ProfileView from './components/ProfileView.jsx';
 import SettingsView from './components/SettingsView.jsx';
-import { ShieldAlert, LogIn, UserPlus } from 'lucide-react';
+import { ShieldAlert, LogIn, UserPlus, Mail, Lock, User as UserIcon } from 'lucide-react';
+import { Button } from './components/ui/Button.jsx';
+import { Card, CardContent } from './components/ui/Card.jsx';
+import { Input } from './components/ui/Input.jsx';
+import { Toast } from './components/ui/Toast.jsx';
 import './App.css';
 
-// Toast Notifications Component
+// Toast Notifications Container
 const ToastContainer = () => {
   const { notifications } = useSocket();
   const [visibleToasts, setVisibleToasts] = useState([]);
@@ -33,13 +38,11 @@ const ToastContainer = () => {
   return (
     <div className="toast-container">
       {visibleToasts.map((toast) => (
-        <div key={toast.id} className="toast-message glass-panel animate-fade-in">
-          <ShieldAlert className="toast-icon text-gradient" size={20} />
-          <div className="toast-body">
-            <p>{toast.message}</p>
-            <span>Just now</span>
-          </div>
-        </div>
+        <Toast
+          key={toast.id}
+          message={toast.message}
+          timestamp={toast.timestamp}
+        />
       ))}
     </div>
   );
@@ -65,7 +68,7 @@ const AuthScreen = () => {
       } else {
         await register(username, email, password, role);
       }
-    } catch (err) {
+    } catch {
       // Errors are handled by the context and state
     } finally {
       setSubmitting(false);
@@ -73,75 +76,101 @@ const AuthScreen = () => {
   };
 
   return (
-    <div className="auth-wrapper animate-fade-in">
-      <div className="auth-card glass-panel">
-        <div className="auth-brand">
-          <ShieldAlert className="brand-icon text-gradient" size={40} />
-          <h1>Gig<span>Shield</span></h1>
-          <p className="text-muted">Freelancer Milestone Vault & Dispute Resolution</p>
-        </div>
+    <div className="auth-wrapper animate-fade-in" style={{
+      background: 'radial-gradient(ellipse 60% 40% at 50% -10%, rgba(37, 99, 235, 0.08), transparent)'
+    }}>
+      <Card style={{ width: '450px', padding: '40px 32px' }}>
+        <CardContent>
+          <div className="auth-brand">
+            <div style={{
+              backgroundColor: 'rgba(37, 99, 235, 0.08)',
+              border: '1px solid rgba(37, 99, 235, 0.15)',
+              padding: '12px',
+              borderRadius: '14px',
+              display: 'inline-flex',
+              marginBottom: '8px'
+            }}>
+              <ShieldAlert className="brand-icon" size={32} style={{ color: 'var(--primary)' }} />
+            </div>
+            <h1 style={{ fontSize: '24px', fontWeight: '800', letterSpacing: '-0.04em' }}>
+              Gig<span style={{ color: 'var(--primary)' }}>Shield</span>
+            </h1>
+            <p className="text-muted" style={{ fontSize: '13px' }}>
+              Milestone Escrow Vault & Decentralized Arbitration
+            </p>
+          </div>
 
-        {error && <div className="error-banner">{error}</div>}
+          {error && <div className="error-banner">{error}</div>}
 
-        <form onSubmit={handleSubmit} className="auth-form">
-          {!isLogin && (
-            <div className="form-group">
-              <label>Username</label>
-              <input
+          <form onSubmit={handleSubmit} className="auth-form" style={{ gap: '20px' }}>
+            {!isLogin && (
+              <Input
+                label="Username"
                 required
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="e.g. Satoshi"
+                icon={<UserIcon size={18} />}
               />
-            </div>
-          )}
+            )}
 
-          <div className="form-group">
-            <label>Email Address</label>
-            <input
+            <Input
+              label="Email Address"
               required
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@provider.com"
+              icon={<Mail size={18} />}
             />
-          </div>
 
-          <div className="form-group">
-            <label>Password</label>
-            <input
+            <Input
+              label="Password"
               required
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
+              icon={<Lock size={18} />}
             />
-          </div>
 
-          {!isLogin && (
-            <div className="form-group">
-              <label>Select Account Role</label>
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="freelancer">Freelancer Node (Deliverable Submitter)</option>
-                <option value="client">Client Node (Milestone Creator)</option>
+            {!isLogin && (
+              <Input
+                label="Select Account Role"
+                type="select"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+              >
+                <option value="freelancer">Freelancer Node (Submit Deliverables)</option>
+                <option value="client">Client Node (Escrow Depositor)</option>
                 <option value="juror">Decentralized Juror (Dispute Arbiter)</option>
-              </select>
-            </div>
-          )}
+              </Input>
+            )}
 
-          <button type="submit" disabled={submitting} className="btn btn-primary w-100">
-            {isLogin ? <LogIn size={18} /> : <UserPlus size={18} />}
-            {submitting ? 'Authenticating Secures...' : isLogin ? 'Sign In Node' : 'Register New Node'}
-          </button>
-        </form>
+            <Button
+              type="submit"
+              loading={submitting}
+              className="w-100"
+              icon={isLogin ? <LogIn size={18} /> : <UserPlus size={18} />}
+              style={{ marginTop: '8px' }}
+            >
+              {isLogin ? 'Sign In Node' : 'Register New Node'}
+            </Button>
+          </form>
 
-        <div className="auth-footer">
-          <button onClick={() => { setIsLogin(!isLogin); setError(null); }} className="btn-text">
-            {isLogin ? 'Need to register a new identity node?' : 'Already have a node key? Sign in'}
-          </button>
-        </div>
-      </div>
+          <div className="auth-footer" style={{ marginTop: '16px' }}>
+            <button 
+              type="button"
+              onClick={() => { setIsLogin(!isLogin); setError(null); }} 
+              className="btn-text"
+              style={{ fontSize: '13px', width: '100%', textAlign: 'center' }}
+            >
+              {isLogin ? 'Need to register a new identity node?' : 'Already have a node key? Sign in'}
+            </button>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 };
@@ -150,12 +179,17 @@ const AuthScreen = () => {
 const DashboardShell = () => {
   const { user, loading } = useAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed(!sidebarCollapsed);
+  };
 
   if (loading) {
     return (
       <div className="app-loader">
         <div className="spinner"></div>
-        <p>Connecting to GigShield decentralized grid...</p>
+        <p style={{ fontSize: '14px', fontWeight: '500' }}>Connecting to GigShield secure grid...</p>
       </div>
     );
   }
@@ -166,15 +200,23 @@ const DashboardShell = () => {
 
   return (
     <div className="app-shell animate-fade-in">
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-      <main className="app-main-content">
-        {activeTab === 'dashboard' && <DashboardView />}
-        {activeTab === 'contracts' && <ContractsView />}
-        {activeTab === 'disputes' && <DisputesView />}
-        {activeTab === 'analytics' && <AnalyticsView />}
-        {activeTab === 'profile' && <ProfileView />}
-        {activeTab === 'settings' && <SettingsView />}
-      </main>
+      <Sidebar 
+        activeTab={activeTab} 
+        setActiveTab={setActiveTab} 
+        collapsed={sidebarCollapsed}
+        setCollapsed={setSidebarCollapsed}
+      />
+      <div className="app-main-layout">
+        <Navbar activeTab={activeTab} toggleSidebar={toggleSidebar} />
+        <main className="app-main-content">
+          {activeTab === 'dashboard' && <DashboardView />}
+          {activeTab === 'contracts' && <ContractsView />}
+          {activeTab === 'disputes' && <DisputesView />}
+          {activeTab === 'analytics' && <AnalyticsView />}
+          {activeTab === 'profile' && <ProfileView />}
+          {activeTab === 'settings' && <SettingsView />}
+        </main>
+      </div>
       <ToastContainer />
     </div>
   );
