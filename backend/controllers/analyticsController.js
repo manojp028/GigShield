@@ -17,12 +17,14 @@ export const getDashboardAnalytics = async (req, res, next) => {
       const contracts = await Contract.find({ client: userId });
       const contractCounts = {
         total: contracts.length,
-        draft: contracts.filter((c) => c.status === 'draft').length,
-        proposed: contracts.filter((c) => c.status === 'proposed').length,
-        active: contracts.filter((c) => c.status === 'active').length,
-        completed: contracts.filter((c) => c.status === 'completed').length,
-        cancelled: contracts.filter((c) => c.status === 'cancelled').length,
-        disputed: contracts.filter((c) => c.status === 'disputed').length,
+        draft: contracts.filter((c) => c.status.toLowerCase() === 'draft').length,
+        proposed: contracts.filter((c) => ['proposed', 'PROPOSED'].includes(c.status)).length,
+        active: contracts.filter((c) => c.status.toLowerCase() === 'active').length,
+        completed: contracts.filter((c) => c.status.toLowerCase() === 'completed').length,
+        cancelled: contracts.filter((c) => c.status.toLowerCase() === 'cancelled').length,
+        disputed: contracts.filter((c) => c.status.toLowerCase() === 'disputed').length,
+        accepted: contracts.filter((c) => c.status === 'ACCEPTED').length,
+        rejected: contracts.filter((c) => ['rejected', 'REJECTED'].includes(c.status)).length,
       };
 
       // 2. Get total spending from approved milestones
@@ -92,11 +94,13 @@ export const getDashboardAnalytics = async (req, res, next) => {
       const contracts = await Contract.find({ freelancer: userId });
       const contractCounts = {
         total: contracts.length,
-        proposed: contracts.filter((c) => c.status === 'proposed').length,
-        active: contracts.filter((c) => c.status === 'active').length,
-        completed: contracts.filter((c) => c.status === 'completed').length,
-        cancelled: contracts.filter((c) => c.status === 'cancelled').length,
-        disputed: contracts.filter((c) => c.status === 'disputed').length,
+        proposed: contracts.filter((c) => ['proposed', 'PROPOSED'].includes(c.status)).length,
+        active: contracts.filter((c) => c.status.toLowerCase() === 'active').length,
+        completed: contracts.filter((c) => c.status.toLowerCase() === 'completed').length,
+        cancelled: contracts.filter((c) => c.status.toLowerCase() === 'cancelled').length,
+        disputed: contracts.filter((c) => c.status.toLowerCase() === 'disputed').length,
+        accepted: contracts.filter((c) => c.status === 'ACCEPTED').length,
+        rejected: contracts.filter((c) => ['rejected', 'REJECTED'].includes(c.status)).length,
       };
 
       // 2. Get total earnings from approved milestones
@@ -240,13 +244,13 @@ export const getAdminAnalytics = async (req, res, next) => {
       if (users[u._id] !== undefined) users[u._id] = u.count;
     });
 
-    // 2. Contract breakdown
+    // 2. Contract breakdown (normalize mixed-case statuses from vault/contract workflows)
     const contractBreakdown = await Contract.aggregate([
-      { $group: { _id: '$status', count: { $sum: 1 } } },
+      { $group: { _id: { $toLower: '$status' }, count: { $sum: 1 } } },
     ]);
-    const contracts = { draft: 0, proposed: 0, active: 0, completed: 0, cancelled: 0, disputed: 0, rejected: 0 };
+    const contracts = { draft: 0, proposed: 0, active: 0, completed: 0, cancelled: 0, disputed: 0, rejected: 0, accepted: 0 };
     contractBreakdown.forEach((c) => {
-      if (contracts[c._id] !== undefined) contracts[c._id] = c.count;
+      if (contracts[c._id] !== undefined) contracts[c._id] += c.count;
     });
 
     // 3. Platform volume (Total cash flow)

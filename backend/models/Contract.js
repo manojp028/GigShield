@@ -79,7 +79,10 @@ const contractSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['draft', 'proposed', 'active', 'completed', 'cancelled', 'rejected', 'disputed'],
+      enum: [
+        'draft', 'proposed', 'active', 'completed', 'cancelled', 'rejected', 'disputed',
+        'DRAFT', 'PROPOSED', 'ACCEPTED', 'FUNDED', 'SUBMITTED', 'APPROVED', 'COMPLETED', 'DISPUTED', 'REJECTED'
+      ],
       default: 'draft',
       index: true,
     },
@@ -98,7 +101,8 @@ contractSchema.pre('save', function (next) {
   }
 
   // 2. Validate milestone amounts sum equals contract totalAmount when moving past draft stage
-  if (this.status !== 'draft' && this.status !== 'cancelled' && this.status !== 'rejected') {
+  const statusLower = (this.status || '').toLowerCase();
+  if (statusLower !== 'draft' && statusLower !== 'cancelled' && statusLower !== 'rejected') {
     if (!this.milestones || this.milestones.length === 0) {
       return next(new Error('A contract must have at least one milestone before being proposed or activated.'));
     }

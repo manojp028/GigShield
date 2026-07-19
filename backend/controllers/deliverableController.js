@@ -62,7 +62,7 @@ export const uploadDeliverable = async (req, res, next) => {
     }
 
     // Security: Contract must be active to receive deliverables
-    if (contract.status !== 'active') {
+    if (contract.status !== 'active' && contract.status !== 'ACTIVE') {
       await cleanupLocalFile(fileUploadedPath);
       return res.status(400).json({
         success: false,
@@ -275,7 +275,7 @@ export const approveDeliverable = async (req, res, next) => {
     }
 
     // Security: Contract must be active to process milestones
-    if (contract.status !== 'active') {
+    if (contract.status !== 'active' && contract.status !== 'ACTIVE') {
       return res.status(400).json({
         success: false,
         error: 'Cannot approve deliverables for a non-active contract.',
@@ -368,7 +368,7 @@ export const rejectDeliverable = async (req, res, next) => {
     }
 
     // Security: Contract must be active
-    if (contract.status !== 'active') {
+    if (contract.status !== 'active' && contract.status !== 'ACTIVE') {
       return res.status(400).json({
         success: false,
         error: 'Cannot reject deliverables for a non-active contract.',
@@ -416,3 +416,149 @@ export const rejectDeliverable = async (req, res, next) => {
     next(error);
   }
 };
+
+// @desc    Get all deliverables for current user (Client or Freelancer)
+// @route   GET /api/deliverables
+// @access  Private
+export const getDeliverables = async (req, res, next) => {
+  try {
+    const userId = req.user._id;
+
+    // Find contracts where user is either client or freelancer
+    const userContracts = await Contract.find({
+      $or: [{ client: userId }, { freelancer: userId }],
+    }).select('_id');
+
+    const contractIds = userContracts.map((c) => c._id);
+
+    // Find deliverables associated with these contracts
+    const deliverables = await Deliverable.find({
+      contractId: { $in: contractIds },
+    })
+      .populate('contractId', 'title client freelancer')
+      .populate('freelancerId', 'username email reputation')
+      .sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      count: deliverables.length,
+      data: deliverables,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Get a single Deliverable by ID
+// @route   GET /api/deliverables/:id
+// @access  Private (Contract Client and Freelancer only)
+export const getDeliverableById = async (req, res, next) => {
+  try {
+    const deliverable = await Deliverable.findById(req.params.id)
+      .populate('contractId', 'title client freelancer')
+      .populate('freelancerId', 'username email reputation');
+
+    if (!deliverable) {
+      return res.status(404).json({
+        success: false,
+        error: 'Deliverable not found.',
+      });
+    }
+
+    const contract = deliverable.contractId;
+    if (!contract) {
+      return res.status(404).json({
+        success: false,
+        error: 'Associated contract not found.',
+      });
+    }
+
+    const isClient = contract.client.toString() === req.user._id.toString();
+    const isFreelancer = contract.freelancer.toString() === req.user._id.toString();
+
+    if (!isClient && !isFreelancer) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied. You are not authorized to view this deliverable.',
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      data: deliverable,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// @desc    Delete a Deliverable (Freelancer only)
+// @route   DELETE /api/deliverables/:id
+// @access  Private (Freelancer only)
+export const deleteDeliverable = async (req, res, next) => {
+  try {
+    const deliverable = await Deliverable.findById(req.params.id);
+    if (!deliverable) {
+      return res.status(404).json({
+        success: false,
+        error: 'Deliverable not found.',
+      });
+    }
+
+    // Security: Only the uploader (freelancerId) can delete their submission
+    if (deliverable.freelancerId.toString() !== req.user._id.toString()) {
+      return res.status(403).json({
+        success: false,
+        error: 'Access denied. You can only delete your own submissions.',
+      });
+    }
+
+    // Security: Cannot delete if already approved
+    if (deliverable.status === 'approved') {
+      return res.status(400).json({
+        success: false,
+        error: 'Cannot delete an approved deliverable.',
+      });
+    }
+
+    // Physically delete local file
+    const resolvedPath = path.resolve(deliverable.fileUrl);
+    await cleanupLocalFile(resolvedPath);
+
+    // Remove DB document
+    await Deliverable.deleteOne({ _id: deliverable._id });
+
+    // Sync with parent Contract milestone status
+    const remainingSubmissions = await Deliverable.find({
+      contractId: deliverable.contractId,
+      milestoneId: deliverable.milestoneId
+    }).sort({ version: -1 });
+
+    const contract = await Contract.findById(deliverable.contractId);
+    if (contract) {
+      const milestone = contract.milestones.id(deliverable.milestoneId);
+      if (milestone) {
+        if (remainingSubmissions.length > 0) {
+          const latest = remainingSubmissions[0];
+          milestone.status = latest.status === 'uploaded' ? 'submitted' : latest.status;
+          milestone.submittedAt = latest.createdAt;
+          milestone.submissionNotes = latest.notes;
+        } else {
+          milestone.status = 'pending';
+          milestone.submittedAt = undefined;
+          milestone.submissionNotes = undefined;
+        }
+        await contract.save();
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Deliverable deleted successfully.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+

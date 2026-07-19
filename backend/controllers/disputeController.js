@@ -37,7 +37,8 @@ export const createDispute = async (req, res, next) => {
     }
 
     // Security: Must be active or already disputed (to update/re-raise)
-    if (contract.status !== 'active' && contract.status !== 'disputed') {
+    const statusLower = (contract.status || '').toLowerCase();
+    if (statusLower !== 'active' && statusLower !== 'disputed') {
       return res.status(400).json({
         success: false,
         error: `Cannot raise disputes for a contract in status: '${contract.status}'.`,

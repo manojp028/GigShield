@@ -22,12 +22,26 @@ export const Badge = ({ status = 'draft', children, style = {}, ...props }) => {
           text: 'var(--color-info)',
           border: '1px solid rgba(14, 165, 233, 0.15)'
         };
+      case 'accepted':
+        return {
+          bg: 'rgba(99, 102, 241, 0.08)',
+          text: '#818cf8',
+          border: '1px solid rgba(99, 102, 241, 0.15)'
+        };
+      case 'funded':
       case 'active':
         return {
           bg: 'rgba(37, 99, 235, 0.08)',
           text: 'var(--primary)',
           border: '1px solid rgba(37, 99, 235, 0.15)'
         };
+      case 'pending':
+        return {
+          bg: 'rgba(100, 116, 139, 0.08)',
+          text: 'var(--text-secondary)',
+          border: '1px solid rgba(100, 116, 139, 0.15)'
+        };
+      case 'uploaded':
       case 'submitted':
         return {
           bg: 'rgba(245, 158, 11, 0.08)',

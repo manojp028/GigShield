@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { 
@@ -15,9 +16,11 @@ import {
   ChevronRight
 } from 'lucide-react';
 
-const Sidebar = ({ activeTab, setActiveTab, collapsed, setCollapsed }) => {
+const Sidebar = ({ collapsed, setCollapsed }) => {
   const { user, logout } = useAuth();
   const { notifications } = useSocket();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const unreadCount = notifications.filter(n => n.unread).length;
 
@@ -32,20 +35,19 @@ const Sidebar = ({ activeTab, setActiveTab, collapsed, setCollapsed }) => {
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
-  const handleNavClick = (id, isSubTab) => {
-    if (isSubTab) {
-      // Map Milestones and Submission Vault directly to the Contracts tab
-      setActiveTab('contracts');
+  const handleNavClick = (id) => {
+    if (id === 'dashboard') {
+      navigate('/');
     } else {
-      setActiveTab(id);
+      navigate(`/${id}`);
     }
   };
 
   const getIsActive = (item) => {
-    if (item.isSubTab) {
-      return false; // Subtabs are visually secondary
+    if (item.id === 'dashboard') {
+      return location.pathname === '/' || location.pathname === '/dashboard';
     }
-    return activeTab === item.id;
+    return location.pathname === `/${item.id}`;
   };
 
   return (

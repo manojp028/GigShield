@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { apiFetch } from '../utils/api.js';
@@ -13,20 +14,30 @@ import {
   Users, 
   Activity, 
   History,
-  FolderOpen
+  FolderOpen,
+  FileText,
+  Check,
+  X,
+  ChevronRight
 } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
 import { Button } from './ui/Button.jsx';
 import { Badge } from './ui/Badge.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
 import { Loader } from './ui/Loader.jsx';
+import { Toast } from './ui/Toast.jsx';
 
 const DashboardView = () => {
   const { user } = useAuth();
   const { notifications, clearNotifications } = useSocket();
+  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [pendingContracts, setPendingContracts] = useState([]);
+  const [activeContracts, setActiveContracts] = useState([]);
+  const [contractActionLoading, setContractActionLoading] = useState(null);
+  const [actionToast, setActionToast] = useState(null);
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -48,10 +59,74 @@ const DashboardView = () => {
       }
     };
 
+    const fetchContracts = async () => {
+      try {
+        const res = await apiFetch('/contracts');
+        const data = await res.json();
+        if (res.ok) {
+          const all = data.data || [];
+          setPendingContracts(all.filter(c => ['PROPOSED', 'proposed'].includes(c.status)));
+          setActiveContracts(all.filter(c => c.status?.toLowerCase() === 'active'));
+        }
+      } catch (err) {
+        console.error('Failed to fetch contracts:', err);
+      }
+    };
+
     if (user) {
       fetchStats();
+      if (user.role === 'freelancer') {
+        fetchContracts();
+      }
     }
-  }, [user, notifications]); // Reload stats when notifications arrive
+  }, [user, notifications]);
+
+  // Accept contract proposal
+  const handleAcceptContract = async (contractId) => {
+    try {
+      setContractActionLoading(contractId);
+      const res = await apiFetch(`/vaults/${contractId}/accept`, { method: 'PATCH' });
+      const data = await res.json();
+      if (res.ok) {
+        setActionToast('Proposal accepted! Waiting for client to deposit escrow funds.');
+        setPendingContracts(prev => prev.filter(c => c._id !== contractId));
+        setTimeout(() => setActionToast(null), 5000);
+      } else {
+        setActionToast(data.error || 'Failed to accept proposal.');
+        setTimeout(() => setActionToast(null), 5000);
+      }
+    } catch (err) {
+      console.error(err);
+      setActionToast('Network error while accepting proposal.');
+      setTimeout(() => setActionToast(null), 5000);
+    } finally {
+      setContractActionLoading(null);
+    }
+  };
+
+  // Reject contract proposal
+  const handleRejectContract = async (contractId) => {
+    if (!window.confirm('Are you sure you want to reject this proposal? This action cannot be undone.')) return;
+    try {
+      setContractActionLoading(contractId);
+      const res = await apiFetch(`/vaults/${contractId}/reject`, { method: 'PATCH' });
+      const data = await res.json();
+      if (res.ok) {
+        setActionToast('Proposal rejected.');
+        setPendingContracts(prev => prev.filter(c => c._id !== contractId));
+        setTimeout(() => setActionToast(null), 5000);
+      } else {
+        setActionToast(data.error || 'Failed to reject proposal.');
+        setTimeout(() => setActionToast(null), 5000);
+      }
+    } catch (err) {
+      console.error(err);
+      setActionToast('Network error while rejecting proposal.');
+      setTimeout(() => setActionToast(null), 5000);
+    } finally {
+      setContractActionLoading(null);
+    }
+  };
 
   if (loading) {
     return <Loader message="Analyzing secure ledger vault records..." />;
@@ -258,6 +333,111 @@ const DashboardView = () => {
           </Card>
         </div>
 
+        {/* Pending Contracts — Accept/Reject directly from dashboard */}
+        {pendingContracts.length > 0 && (
+          <Card style={{ padding: '0px', marginBottom: '24px' }}>
+            <CardHeader style={{ margin: '0', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <CardTitle>Pending Contract Proposals ({pendingContracts.length})</CardTitle>
+                <CardDescription>Contracts awaiting your acceptance or rejection</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => navigate('/contracts')} icon={<ChevronRight size={14} />}>
+                View All
+              </Button>
+            </CardHeader>
+            <div style={{ padding: '0 24px 24px' }}>
+              {pendingContracts.map(c => (
+                <div key={c._id} className="animate-fade-in" style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '16px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border-color)',
+                  backgroundColor: 'var(--bg-color)',
+                  marginBottom: '8px',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: '200px' }}>
+                    <div style={{
+                      backgroundColor: 'rgba(37, 99, 235, 0.08)',
+                      padding: '10px',
+                      borderRadius: '10px',
+                      display: 'flex'
+                    }}>
+                      <FileText size={18} style={{ color: 'var(--primary)' }} />
+                    </div>
+                    <div>
+                      <h4 style={{ fontWeight: '600', fontSize: '14px', color: 'var(--text-primary)' }}>{c.title}</h4>
+                      <p className="text-muted" style={{ fontSize: '12px' }}>
+                        From: {c.client?.username || 'Client'} • ${c.totalAmount} • {c.milestones?.length || 0} milestone(s)
+                      </p>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <Button
+                      size="sm"
+                      onClick={() => handleAcceptContract(c._id)}
+                      loading={contractActionLoading === c._id}
+                      icon={<Check size={14} />}
+                    >
+                      Accept
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => handleRejectContract(c._id)}
+                      loading={contractActionLoading === c._id}
+                      icon={<X size={14} />}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {/* Active Contracts Quick List */}
+        {activeContracts.length > 0 && (
+          <Card style={{ padding: '0px', marginBottom: '24px' }}>
+            <CardHeader style={{ margin: '0', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <CardTitle>Active Contracts ({activeContracts.length})</CardTitle>
+                <CardDescription>Contracts ready for deliverable submissions</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => navigate('/vault')} icon={<ChevronRight size={14} />}>
+                Go to Vault
+              </Button>
+            </CardHeader>
+            <div style={{ padding: '0 24px 24px' }}>
+              {activeContracts.slice(0, 5).map(c => (
+                <div key={c._id} style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '12px 16px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-color)',
+                  backgroundColor: 'var(--bg-color)',
+                  marginBottom: '6px',
+                  cursor: 'pointer',
+                }} onClick={() => navigate('/contracts')}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <FolderOpen size={16} style={{ color: 'var(--primary)' }} />
+                    <span style={{ fontSize: '13px', fontWeight: '600' }}>{c.title}</span>
+                  </div>
+                  <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                    ${c.totalAmount} • {c.milestones?.filter(m => m.status === 'pending').length || 0} pending
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         <div className="grid-2">
           {/* Notifications feed */}
           <Card style={{ padding: '0px' }}>
@@ -315,6 +495,13 @@ const DashboardView = () => {
             </CardContent>
           </Card>
         </div>
+
+        {/* Toast for contract actions */}
+        {actionToast && (
+          <div className="toast-container" style={{ position: 'fixed', bottom: '24px', right: '24px', zIndex: 1000 }}>
+            <Toast message={actionToast} timestamp={new Date()} />
+          </div>
+        )}
       </div>
     );
   }

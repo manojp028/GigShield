@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { SocketProvider, useSocket } from './context/SocketContext.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -9,6 +10,8 @@ import DisputesView from './components/DisputesView.jsx';
 import AnalyticsView from './components/AnalyticsView.jsx';
 import ProfileView from './components/ProfileView.jsx';
 import SettingsView from './components/SettingsView.jsx';
+import MilestonesPage from './components/MilestonesPage.jsx';
+import SubmissionVaultPage from './components/SubmissionVaultPage.jsx';
 import { ShieldAlert, LogIn, UserPlus, Mail, Lock, User as UserIcon } from 'lucide-react';
 import { Button } from './components/ui/Button.jsx';
 import { Card, CardContent } from './components/ui/Card.jsx';
@@ -178,7 +181,6 @@ const AuthScreen = () => {
 // Main App Controller
 const DashboardShell = () => {
   const { user, loading } = useAuth();
-  const [activeTab, setActiveTab] = useState('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const toggleSidebar = () => {
@@ -201,20 +203,24 @@ const DashboardShell = () => {
   return (
     <div className="app-shell animate-fade-in">
       <Sidebar 
-        activeTab={activeTab} 
-        setActiveTab={setActiveTab} 
         collapsed={sidebarCollapsed}
         setCollapsed={setSidebarCollapsed}
       />
       <div className="app-main-layout">
-        <Navbar activeTab={activeTab} toggleSidebar={toggleSidebar} />
+        <Navbar toggleSidebar={toggleSidebar} />
         <main className="app-main-content">
-          {activeTab === 'dashboard' && <DashboardView />}
-          {activeTab === 'contracts' && <ContractsView />}
-          {activeTab === 'disputes' && <DisputesView />}
-          {activeTab === 'analytics' && <AnalyticsView />}
-          {activeTab === 'profile' && <ProfileView />}
-          {activeTab === 'settings' && <SettingsView />}
+          <Routes>
+            <Route path="/" element={<DashboardView />} />
+            <Route path="/dashboard" element={<Navigate to="/" replace />} />
+            <Route path="/contracts" element={<ContractsView />} />
+            <Route path="/milestones" element={<MilestonesPage />} />
+            <Route path="/vault" element={<SubmissionVaultPage />} />
+            <Route path="/disputes" element={<DisputesView />} />
+            <Route path="/analytics" element={<AnalyticsView />} />
+            <Route path="/profile" element={<ProfileView />} />
+            <Route path="/settings" element={<SettingsView />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         </main>
       </div>
       <ToastContainer />
@@ -224,11 +230,13 @@ const DashboardShell = () => {
 
 function App() {
   return (
-    <AuthProvider>
-      <SocketProvider>
-        <DashboardShell />
-      </SocketProvider>
-    </AuthProvider>
+    <BrowserRouter>
+      <AuthProvider>
+        <SocketProvider>
+          <DashboardShell />
+        </SocketProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
 

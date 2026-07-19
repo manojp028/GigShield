@@ -16,7 +16,8 @@ import {
   CheckCircle,
   FileCheck,
   ChevronRight,
-  ChevronLeft
+  ChevronLeft,
+  Search
 } from 'lucide-react';
 import { Button } from './ui/Button.jsx';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
@@ -26,6 +27,7 @@ import { Input } from './ui/Input.jsx';
 import { Table, TableHeader, TableBody, TableRow, TableCell, TableHeaderCell } from './ui/Table.jsx';
 import { EmptyState } from './ui/EmptyState.jsx';
 import { Loader } from './ui/Loader.jsx';
+import { Toast } from './ui/Toast.jsx';
 
 const ContractsView = () => {
   const { user } = useAuth();
@@ -38,6 +40,21 @@ const ContractsView = () => {
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
   const [historyList, setHistoryList] = useState([]);
+  
+  // Escrow Proposal Acceptance Workflow UI State
+  const [actionLoading, setActionLoading] = useState(false);
+  const [showRejectConfirmModal, setShowRejectConfirmModal] = useState(false);
+  const [rejectTargetId, setRejectTargetId] = useState(null);
+  const [toastMessage, setToastMessage] = useState(null);
+  const [toastTimestamp, setToastTimestamp] = useState(null);
+
+  const triggerToast = (msg) => {
+    setToastMessage(msg);
+    setToastTimestamp(new Date());
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 5000);
+  };
   
   // Create Contract Form State
   const [createStep, setCreateStep] = useState(1);
@@ -67,6 +84,10 @@ const ContractsView = () => {
   // Reject Milestone Feedback State
   const [rejectFeedback, setRejectFeedback] = useState('');
   const [showRejectFormFor, setShowRejectFormFor] = useState(null);
+
+  // Contract list filter/search
+  const [contractSearch, setContractSearch] = useState('');
+  const [contractStatusFilter, setContractStatusFilter] = useState('all');
 
   // Fetch contracts
   const fetchContracts = async () => {
@@ -170,48 +191,112 @@ const ContractsView = () => {
     }
   };
 
-  // Propose Contract
+  // Propose Contract (PATCH /api/vaults/:id/propose)
   const handleProposeContract = async (id) => {
+    const originalContracts = [...contracts];
+    const originalSelected = selectedContract ? { ...selectedContract } : null;
+
+    // Optimistic UI Update
+    setContracts(prev => prev.map(c => c._id === id ? { ...c, status: 'PROPOSED' } : c));
+    if (selectedContract && selectedContract._id === id) {
+      setSelectedContract(prev => ({ ...prev, status: 'PROPOSED' }));
+    }
+
     try {
-      const res = await apiFetch(`/contracts/${id}/propose`, { method: 'PUT' });
+      setActionLoading(true);
+      const res = await apiFetch(`/vaults/${id}/propose`, { method: 'PATCH' });
       const data = await res.json();
       if (res.ok) {
+        triggerToast('Escrow proposal submitted successfully!');
         fetchContracts();
       } else {
-        alert(data.error);
+        setContracts(originalContracts);
+        setSelectedContract(originalSelected);
+        triggerToast(data.error || 'Failed to propose escrow.');
       }
     } catch (err) {
+      setContracts(originalContracts);
+      setSelectedContract(originalSelected);
+      triggerToast('Network error while proposing escrow.');
       console.error(err);
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  // Accept Contract
+  // Accept Contract (PATCH /api/vaults/:id/accept)
   const handleAcceptContract = async (id) => {
+    const originalContracts = [...contracts];
+    const originalSelected = selectedContract ? { ...selectedContract } : null;
+
+    // Optimistic UI Update
+    setContracts(prev => prev.map(c => c._id === id ? { ...c, status: 'ACCEPTED' } : c));
+    if (selectedContract && selectedContract._id === id) {
+      setSelectedContract(prev => ({ ...prev, status: 'ACCEPTED' }));
+    }
+
     try {
-      const res = await apiFetch(`/contracts/${id}/accept`, { method: 'PUT' });
+      setActionLoading(true);
+      const res = await apiFetch(`/vaults/${id}/accept`, { method: 'PATCH' });
       const data = await res.json();
       if (res.ok) {
+        triggerToast('Escrow proposal accepted!');
         fetchContracts();
       } else {
-        alert(data.error);
+        setContracts(originalContracts);
+        setSelectedContract(originalSelected);
+        triggerToast(data.error || 'Failed to accept proposal.');
       }
     } catch (err) {
+      setContracts(originalContracts);
+      setSelectedContract(originalSelected);
+      triggerToast('Network error while accepting proposal.');
       console.error(err);
+    } finally {
+      setActionLoading(false);
     }
   };
 
-  // Reject Contract
-  const handleRejectContract = async (id) => {
+  // Reject Contract Trigger
+  const handleRejectContract = (id) => {
+    setRejectTargetId(id);
+    setShowRejectConfirmModal(true);
+  };
+
+  // Confirm Reject (PATCH /api/vaults/:id/reject)
+  const confirmRejectContract = async () => {
+    if (!rejectTargetId) return;
+    const id = rejectTargetId;
+    const originalContracts = [...contracts];
+    const originalSelected = selectedContract ? { ...selectedContract } : null;
+
+    // Optimistic UI Update
+    setContracts(prev => prev.map(c => c._id === id ? { ...c, status: 'REJECTED' } : c));
+    if (selectedContract && selectedContract._id === id) {
+      setSelectedContract(prev => ({ ...prev, status: 'REJECTED' }));
+    }
+
     try {
-      const res = await apiFetch(`/contracts/${id}/reject`, { method: 'PUT' });
+      setActionLoading(true);
+      setShowRejectConfirmModal(false);
+      const res = await apiFetch(`/vaults/${id}/reject`, { method: 'PATCH' });
       const data = await res.json();
       if (res.ok) {
+        triggerToast('Escrow proposal rejected.');
         fetchContracts();
       } else {
-        alert(data.error);
+        setContracts(originalContracts);
+        setSelectedContract(originalSelected);
+        triggerToast(data.error || 'Failed to reject proposal.');
       }
     } catch (err) {
+      setContracts(originalContracts);
+      setSelectedContract(originalSelected);
+      triggerToast('Network error while rejecting proposal.');
       console.error(err);
+    } finally {
+      setActionLoading(false);
+      setRejectTargetId(null);
     }
   };
 
@@ -227,6 +312,39 @@ const ContractsView = () => {
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  // Deposit Funds (PATCH /api/vaults/:id/deposit)
+  const handleDepositFunds = async (id) => {
+    const originalContracts = [...contracts];
+    const originalSelected = selectedContract ? { ...selectedContract } : null;
+
+    // Optimistic UI Update
+    setContracts(prev => prev.map(c => c._id === id ? { ...c, status: 'active' } : c));
+    if (selectedContract && selectedContract._id === id) {
+      setSelectedContract(prev => ({ ...prev, status: 'active' }));
+    }
+
+    try {
+      setActionLoading(true);
+      const res = await apiFetch(`/vaults/${id}/deposit`, { method: 'PATCH' });
+      const data = await res.json();
+      if (res.ok) {
+        triggerToast('Escrow funds deposited successfully! Contract is now ACTIVE.');
+        fetchContracts();
+      } else {
+        setContracts(originalContracts);
+        setSelectedContract(originalSelected);
+        triggerToast(data.error || 'Failed to deposit funds.');
+      }
+    } catch (err) {
+      setContracts(originalContracts);
+      setSelectedContract(originalSelected);
+      triggerToast('Network error during deposit.');
+      console.error(err);
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -463,13 +581,80 @@ const ContractsView = () => {
             )}
           </div>
 
+          {/* Search */}
+          <div style={{ padding: '0 12px 8px', position: 'relative' }}>
+            <Search size={14} style={{ position: 'absolute', left: '22px', top: '10px', color: 'var(--text-secondary)' }} />
+            <input
+              type="text"
+              placeholder="Search contracts..."
+              value={contractSearch}
+              onChange={(e) => setContractSearch(e.target.value)}
+              style={{
+                width: '100%',
+                height: '34px',
+                paddingLeft: '32px',
+                paddingRight: '10px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-color)',
+                color: 'var(--text-primary)',
+                fontSize: '12px',
+                outline: 'none',
+                boxSizing: 'border-box',
+              }}
+            />
+          </div>
+
+          {/* Status Filter Tabs */}
+          <div style={{ display: 'flex', gap: '2px', padding: '0 12px 10px', flexWrap: 'wrap' }}>
+            {[
+              { key: 'all', label: 'All' },
+              { key: 'pending', label: 'Pending' },
+              { key: 'active', label: 'Active' },
+              { key: 'completed', label: 'Done' },
+              { key: 'rejected', label: 'Rejected' },
+            ].map(tab => (
+              <button
+                key={tab.key}
+                onClick={() => setContractStatusFilter(tab.key)}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '6px',
+                  fontSize: '10px',
+                  fontWeight: '600',
+                  border: 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.2s',
+                  backgroundColor: contractStatusFilter === tab.key ? 'var(--primary)' : 'rgba(100,116,139,0.08)',
+                  color: contractStatusFilter === tab.key ? '#fff' : 'var(--text-secondary)',
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <div className="contracts-list">
             {loading ? (
               <Loader message="" />
             ) : contracts.length === 0 ? (
               <p className="empty-msg">No active security escrows found.</p>
-            ) : (
-              contracts.map((c) => (
+            ) : (() => {
+              const filteredContracts = contracts.filter(c => {
+                // Search filter
+                if (contractSearch && !c.title?.toLowerCase().includes(contractSearch.toLowerCase())) return false;
+                // Status filter
+                if (contractStatusFilter === 'all') return true;
+                const s = (c.status || '').toLowerCase();
+                if (contractStatusFilter === 'pending') return s === 'proposed' || s === 'draft' || s === 'accepted';
+                if (contractStatusFilter === 'active') return s === 'active';
+                if (contractStatusFilter === 'completed') return s === 'completed';
+                if (contractStatusFilter === 'rejected') return s === 'rejected' || s === 'cancelled';
+                return true;
+              });
+              return filteredContracts.length === 0 ? (
+                <p className="empty-msg">No contracts match this filter.</p>
+              ) : filteredContracts.map((c) => (
                 <div
                   key={c._id}
                   onClick={() => setSelectedContract(c)}
@@ -485,7 +670,7 @@ const ContractsView = () => {
                   </div>
                 </div>
               ))
-            )}
+            })()}
           </div>
         </div>
 
@@ -500,25 +685,50 @@ const ContractsView = () => {
                   <p className="text-muted" style={{ fontSize: '12px', marginTop: '4px' }}>Vault Signature: {selectedContract._id}</p>
                 </div>
                 <div className="detail-actions">
-                  {selectedContract.status === 'draft' && user.role === 'client' && (
-                    <Button onClick={() => handleProposeContract(selectedContract._id)}>
+                  {selectedContract.status?.toUpperCase() === 'DRAFT' && user.role === 'client' && (
+                    <Button 
+                      loading={actionLoading} 
+                      onClick={() => handleProposeContract(selectedContract._id)}
+                    >
                       Propose Escrow
                     </Button>
                   )}
-                  {selectedContract.status === 'proposed' && user.role === 'freelancer' && (
+                    {selectedContract.status === 'ACCEPTED' && user.role === 'client' && (
+                      <Button
+                        variant="primary"
+                        onClick={() => handleDepositFunds(selectedContract._id)}
+                      >
+                        Deposit Funds
+                      </Button>
+                    )}
+                  {selectedContract.status?.toUpperCase() === 'PROPOSED' && user.role === 'freelancer' && (
                     <>
-                      <Button variant="secondary" onClick={() => handleAcceptContract(selectedContract._id)}>
+                      <Button 
+                        loading={actionLoading} 
+                        variant="secondary" 
+                        onClick={() => handleAcceptContract(selectedContract._id)}
+                      >
                         Accept Proposal
                       </Button>
-                      <Button variant="danger" onClick={() => handleRejectContract(selectedContract._id)}>
-                        Reject
+                      <Button 
+                        loading={actionLoading} 
+                        variant="danger" 
+                        onClick={() => handleRejectContract(selectedContract._id)}
+                      >
+                        Reject Proposal
                       </Button>
                     </>
                   )}
-                  {(selectedContract.status === 'draft' || selectedContract.status === 'proposed') && user.role === 'client' && (
-                    <Button variant="outline" onClick={() => handleCancelContract(selectedContract._id)}>
+                  {(selectedContract.status?.toUpperCase() === 'DRAFT' || selectedContract.status?.toUpperCase() === 'PROPOSED') && user.role === 'client' && (
+                    <Button 
+                      variant="outline" 
+                      onClick={() => handleCancelContract(selectedContract._id)}
+                    >
                       Withdraw Proposal
                     </Button>
+                  )}
+                  {selectedContract.status?.toUpperCase() === 'ACCEPTED' && (
+                    <Badge status="completed">Accepted</Badge>
                   )}
                 </div>
               </div>
@@ -960,6 +1170,35 @@ const ContractsView = () => {
           </div>
         </form>
       </Modal>
+
+      {/* CONFIRM REJECT PROPOSAL MODAL */}
+      <Modal
+        isOpen={showRejectConfirmModal}
+        onClose={() => { setShowRejectConfirmModal(false); setRejectTargetId(null); }}
+        title="Confirm Reject Escrow Proposal"
+        maxWidth="400px"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <p style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
+            Are you sure you want to reject this escrow proposal? This action cannot be undone and will transition the vault status to REJECTED.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
+            <Button type="button" variant="ghost" onClick={() => { setShowRejectConfirmModal(false); setRejectTargetId(null); }}>
+              Cancel
+            </Button>
+            <Button type="button" variant="danger" loading={actionLoading} onClick={confirmRejectContract}>
+              Reject Proposal
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* TOAST NOTIFICATION GRID */}
+      {toastMessage && (
+        <div className="toast-container" style={{ position: 'fixed', bottom: '24px', right: '24px', zIndex: 1000 }}>
+          <Toast message={toastMessage} timestamp={toastTimestamp} />
+        </div>
+      )}
     </div>
   );
 };

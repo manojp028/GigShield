@@ -15,6 +15,7 @@ import contractRoutes from './routes/contractRoutes.js';
 import deliverableRoutes from './routes/deliverableRoutes.js';
 import disputeRoutes from './routes/disputeRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
+import vaultRoutes from './routes/vaultRoutes.js';
 import errorHandler from './middleware/errorHandler.js';
 import { initSocket } from './services/socketService.js';
 
@@ -60,7 +61,7 @@ app.use(
   cors({
     origin: process.env.CLIENT_URL || 'http://localhost:5173',
     credentials: true, // Mandated for HttpOnly cookies cross-origin
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
@@ -71,6 +72,7 @@ app.use('/api/contracts', contractRoutes);
 app.use('/api/deliverables', deliverableRoutes);
 app.use('/api/disputes', disputeRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/vaults', vaultRoutes);
 
 // Default endpoint
 app.get('/', (req, res) => {

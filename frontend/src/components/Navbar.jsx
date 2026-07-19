@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { 
@@ -12,7 +13,8 @@ import {
   Check
 } from 'lucide-react';
 
-export const Navbar = ({ activeTab, toggleSidebar }) => {
+export const Navbar = ({ toggleSidebar }) => {
+  const location = useLocation();
   const { user } = useAuth();
   const { notifications, clearNotifications, markNotificationsAsRead } = useSocket();
   const [showNotifications, setShowNotifications] = useState(false);
@@ -66,13 +68,17 @@ export const Navbar = ({ activeTab, toggleSidebar }) => {
   };
 
   const getBreadcrumbTitle = () => {
-    switch (activeTab) {
-      case 'dashboard': return 'Dashboard Ledger';
-      case 'contracts': return 'Milestone Vaults';
-      case 'disputes': return 'Legal Dispute Ballots';
-      case 'analytics': return 'Performance Engine';
-      case 'profile': return 'Auditing Profile';
-      case 'settings': return 'Auditor Control Center';
+    const path = location.pathname;
+    switch (path) {
+      case '/':
+      case '/dashboard': return 'Dashboard Ledger';
+      case '/contracts': return 'Milestone Vaults';
+      case '/milestones': return 'Milestones Escrow Ledger';
+      case '/vault': return 'Secure Submission Vault';
+      case '/disputes': return 'Legal Dispute Ballots';
+      case '/analytics': return 'Performance Engine';
+      case '/profile': return 'Auditing Profile';
+      case '/settings': return 'Auditor Control Center';
       default: return 'Workspace';
     }
   };
