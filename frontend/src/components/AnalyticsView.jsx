@@ -168,7 +168,7 @@ const AnalyticsView = () => {
               ${isClient && data.totalSpent}
               {isFreelancer && data.totalEarned}
               {isAdmin && data.totalVolume}
-              {isJuror && '12,500'}
+              {isJuror && (data.totalVolume || 0)}
             </h2>
             <p className="text-muted" style={{ fontSize: '12px' }}>Accumulated ledger sum</p>
           </CardContent>

@@ -79,6 +79,30 @@ app.get('/', (req, res) => {
   res.json({ message: 'GigShield API is running successfully.' });
 });
 
+// Health check endpoint
+app.get('/health', (req, res) => {
+  const dbStatus = mongoose.connection.readyState === 1 ? 'up' : 'down';
+  if (dbStatus === 'up') {
+    res.status(200).json({
+      status: 'OK',
+      timestamp: new Date(),
+      services: {
+        database: 'up',
+        server: 'up'
+      }
+    });
+  } else {
+    res.status(500).json({
+      status: 'ERROR',
+      timestamp: new Date(),
+      services: {
+        database: dbStatus,
+        server: 'up'
+      }
+    });
+  }
+});
+
 // Global Error Handler
 app.use(errorHandler);
 

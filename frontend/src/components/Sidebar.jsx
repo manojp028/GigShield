@@ -32,7 +32,11 @@ const Sidebar = ({ collapsed, setCollapsed }) => {
     { id: 'disputes', label: 'Disputes', icon: ShieldAlert },
     { id: 'analytics', label: 'Analytics', icon: BarChart3 },
     { id: 'profile', label: 'My Profile', icon: User },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    // Show settings (Technical Auditor Console) only in development for admin role
+    ...(import.meta.env.MODE === 'development' && user?.role === 'admin'
+      ? [{ id: 'settings', label: 'Settings', icon: Settings }]
+      : []
+    ),
   ];
 
   const handleNavClick = (id) => {

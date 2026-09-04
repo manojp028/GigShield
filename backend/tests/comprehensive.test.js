@@ -78,7 +78,7 @@ const uploadFile = async (path, token, fields, fileContent, fileName) => {
 // --- CLEAN DATABASE ---
 const cleanDB = async () => {
   const mongoose = (await import('mongoose')).default;
-  await mongoose.connect('mongodb://admin:qwerty@localhost:27017/gigshield?authSource=admin');
+  await mongoose.connect(process.env.MONGO_URI || 'mongodb://admin:qwerty@localhost:27017/gigshield?authSource=admin');
   await mongoose.connection.db.collection('users').deleteMany({
     $or: [
       {
@@ -86,7 +86,7 @@ const cleanDB = async () => {
           'clienta@e2e.test', 'clientb@e2e.test',
           'freelancera@e2e.test', 'freelancerb@e2e.test',
           'jurora@e2e.test', 'jurorb@e2e.test', 'jurorc@e2e.test',
-          'admin_e2e@e2e.test'
+          'admin_e2e@e2e.test', 'adminswitch@e2e.test', 'adminswitch2@e2e.test'
         ]}
       },
       { role: 'juror' }
@@ -238,23 +238,33 @@ async function run() {
     record('RBAC', 'Admin can access admin analytics (200)', res.status === 200);
   }
 
-  // Role switch
+  // Role switch security checks
   {
-    const { res, data } = await put('/auth/role', { role: 'client' }, users['e2e_freelancerB'].token);
-    record('RBAC', 'Role switch (freelancer→client)', res.status === 200 && data.user.role === 'client');
-    users['e2e_freelancerB'].token = data.accessToken;
-    users['e2e_freelancerB'].role = 'client';
-    // Switch back
-    const r2 = await put('/auth/role', { role: 'freelancer' }, users['e2e_freelancerB'].token);
-    record('RBAC', 'Role switch back (client→freelancer)', r2.res.status === 200 && r2.data.user.role === 'freelancer');
-    users['e2e_freelancerB'].token = r2.data.accessToken;
-    users['e2e_freelancerB'].role = 'freelancer';
-  }
+    // Freelancer cannot switch roles
+    const freelancerRes = await put('/auth/role', { role: 'client' }, users['e2e_freelancerB'].token);
+    record('RBAC', 'Freelancer role switch blocked (403)', freelancerRes.res.status === 403);
 
-  // Invalid role switch
-  {
-    const { res } = await put('/auth/role', { role: 'hacker' }, users['e2e_clientA'].token);
-    record('RBAC', 'Invalid role switch blocked (400)', res.status === 400);
+    // Client cannot switch roles
+    const clientRes = await put('/auth/role', { role: 'freelancer' }, users['e2e_clientA'].token);
+    record('RBAC', 'Client role switch blocked (403)', clientRes.res.status === 403);
+
+    // Juror cannot switch roles
+    const jurorRes = await put('/auth/role', { role: 'client' }, users['e2e_jurorA'].token);
+    record('RBAC', 'Juror role switch blocked (403)', jurorRes.res.status === 403);
+
+    // Register a temp admin user to test switching
+    const tempAdmin = { username: 'e2e_switcherAdmin', email: 'adminswitch@e2e.test', password: 'password123', role: 'admin' };
+    const { data: regData } = await post('/auth/register', tempAdmin);
+    const adminToken = regData.accessToken;
+
+    // Admin can switch roles in development
+    const adminRes = await put('/auth/role', { role: 'client' }, adminToken);
+    record('RBAC', 'Admin role switch allowed in dev (200)', adminRes.res.status === 200 && adminRes.data.user.role === 'client');
+
+    // Admin switches to invalid role
+    const { data: regData2 } = await post('/auth/register', { username: 'e2e_switcherAdmin2', email: 'adminswitch2@e2e.test', password: 'password123', role: 'admin' });
+    const invalidSwitchRes = await put('/auth/role', { role: 'hacker' }, regData2.accessToken);
+    record('RBAC', 'Invalid role switch blocked (400)', invalidSwitchRes.res.status === 400);
   }
 
   // ============================================================
@@ -856,7 +866,7 @@ async function run() {
 
   {
     const mongoose = (await import('mongoose')).default;
-    await mongoose.connect('mongodb://admin:qwerty@localhost:27017/gigshield?authSource=admin');
+    await mongoose.connect(process.env.MONGO_URI || 'mongodb://admin:qwerty@localhost:27017/gigshield?authSource=admin');
     
     // Check user indexes
     const userIndexes = await mongoose.connection.db.collection('users').indexes();

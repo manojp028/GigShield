@@ -218,7 +218,9 @@ const DashboardShell = () => {
             <Route path="/disputes" element={<DisputesView />} />
             <Route path="/analytics" element={<AnalyticsView />} />
             <Route path="/profile" element={<ProfileView />} />
-            <Route path="/settings" element={<SettingsView />} />
+            {import.meta.env.MODE === 'development' && user?.role === 'admin' && (
+              <Route path="/settings" element={<SettingsView />} />
+            )}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

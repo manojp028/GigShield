@@ -16,6 +16,8 @@ router.use(protect);
 router.post('/', createDispute);
 router.get('/', getDisputes);
 router.get('/juror/assigned', getAssignedDisputes);
+router.get('/juror/disputes', getAssignedDisputes);
+router.get('/juror', getAssignedDisputes);
 router.get('/:id', getDisputeById);
 router.post('/:id/vote', voteDispute);
 

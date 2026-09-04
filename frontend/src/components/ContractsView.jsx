@@ -150,44 +150,99 @@ const ContractsView = () => {
 
   // Create Contract Submit (Draft)
   const handleCreateContract = async (e) => {
-    e.preventDefault();
-    const sum = newMilestones.reduce((acc, m) => acc + Number(m.amount), 0);
-    if (Math.abs(sum - Number(newTotal)) > 0.01) {
-      alert(`The sum of milestones ($${sum}) must equal the contract total ($${newTotal}).`);
+    if (e) e.preventDefault();
+
+    // Step 1 Validation
+    if (!newTitle.trim()) {
+      triggerToast('Please provide a Contract Title in Step 1.');
+      setCreateStep(1);
       return;
     }
+    if (!newFreelancerId) {
+      triggerToast('Please select a Freelancer Node in Step 1.');
+      setCreateStep(1);
+      return;
+    }
+    if (!newTotal || Number(newTotal) <= 0) {
+      triggerToast('Please enter a valid Total Vault Budget in Step 1.');
+      setCreateStep(1);
+      return;
+    }
+    if (!newDesc.trim()) {
+      triggerToast('Please enter Agreement Scope & Guidelines in Step 1.');
+      setCreateStep(1);
+      return;
+    }
+
+    // Step 2 Validation
+    if (!newMilestones || newMilestones.length === 0) {
+      triggerToast('At least one milestone is required.');
+      return;
+    }
+
+    for (let i = 0; i < newMilestones.length; i++) {
+      const m = newMilestones[i];
+      if (!m.title.trim()) {
+        triggerToast(`Milestone #${i + 1} requires a title.`);
+        return;
+      }
+      if (!m.amount || Number(m.amount) <= 0) {
+        triggerToast(`Milestone #${i + 1} requires a valid positive amount.`);
+        return;
+      }
+      if (!m.dueDate) {
+        triggerToast(`Milestone #${i + 1} requires a due date.`);
+        return;
+      }
+    }
+
+    const sum = newMilestones.reduce((acc, m) => acc + Number(m.amount), 0);
+    if (Math.abs(sum - Number(newTotal)) > 0.01) {
+      triggerToast(`The sum of milestones ($${sum}) must equal the contract total ($${newTotal}).`);
+      return;
+    }
+
+    const formattedMilestones = newMilestones.map((m) => ({
+      title: m.title.trim(),
+      description: m.description?.trim() || `Deliverables for ${m.title.trim()}`,
+      amount: Number(m.amount),
+      dueDate: m.dueDate
+    }));
+
+    const payload = {
+      freelancer: newFreelancerId,
+      title: newTitle.trim(),
+      description: newDesc.trim(),
+      totalAmount: Number(newTotal),
+      milestones: formattedMilestones
+    };
 
     try {
       const res = await apiFetch('/contracts', {
         method: 'POST',
-        body: JSON.stringify({
-          freelancer: newFreelancerId,
-          title: newTitle,
-          description: newDesc,
-          totalAmount: Number(newTotal),
-          milestones: newMilestones.map(m => ({
-            ...m,
-            amount: Number(m.amount)
-          }))
-        })
+        body: JSON.stringify(payload)
       });
 
       const data = await res.json();
-      if (res.ok) {
+
+      if (res.ok && data.success) {
+        triggerToast('Draft Escrow created successfully!');
         setShowCreateModal(false);
-        fetchContracts();
+        await fetchContracts();
         // Reset state
         setNewTitle('');
         setNewDesc('');
         setNewTotal('');
         setNewFreelancerId('');
-        setNewMilestones([{ title: 'Milestone 1', description: '', amount: '', dueDate: '' }]);
+        setNewMilestones([{ title: 'Milestone 1', description: 'Phase 1 Deliverables', amount: '', dueDate: '' }]);
         setCreateStep(1);
       } else {
-        alert(data.error || 'Failed to create contract');
+        const errorMsg = data.error || 'Failed to create contract';
+        triggerToast(errorMsg);
       }
-    } catch {
-      alert('Error creating contract');
+    } catch (err) {
+      console.error('Exception during contract creation:', err);
+      triggerToast('Error creating contract: ' + (err.message || 'Network error'));
     }
   };
 
@@ -560,10 +615,24 @@ const ContractsView = () => {
   };
 
   const handleNextStep = () => {
-    if (!newTitle.trim() || !newDesc.trim() || !newTotal.trim() || !newFreelancerId) {
-      alert('Please fill out all Core Details before proceeding.');
+
+    if (!newTitle.trim()) {
+      triggerToast('Please enter a Contract Agreement Title.');
       return;
     }
+    if (!newFreelancerId) {
+      triggerToast('Please select a Freelancer Node.');
+      return;
+    }
+    if (!newTotal || Number(newTotal) <= 0) {
+      triggerToast('Please enter a valid Total Vault Budget.');
+      return;
+    }
+    if (!newDesc.trim()) {
+      triggerToast('Please provide Agreement Scope & Guidelines.');
+      return;
+    }
+
     setCreateStep(2);
   };
 
@@ -880,7 +949,7 @@ const ContractsView = () => {
           </div>
         </div>
 
-        <form onSubmit={handleCreateContract} style={{ padding: '0px' }}>
+        <form noValidate onSubmit={handleCreateContract} style={{ padding: '0px' }}>
           {createStep === 1 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <Input 
@@ -944,49 +1013,60 @@ const ContractsView = () => {
                 {newMilestones.map((m, idx) => (
                   <div key={idx} style={{ 
                     display: 'flex', 
-                    gap: '12px', 
-                    alignItems: 'flex-end', 
+                    flexDirection: 'column',
+                    gap: '8px',
                     marginBottom: '12px',
                     padding: '12px',
                     border: '1px solid var(--border-color)',
                     borderRadius: '8px',
                     backgroundColor: 'var(--bg-color)'
                   }}>
-                    <div style={{ flex: 2 }}>
-                      <Input 
-                        required 
-                        type="text" 
-                        value={m.title} 
-                        onChange={(e) => updateMilestoneField(idx, 'title', e.target.value)} 
-                        placeholder="Milestone Title" 
-                        style={{ height: '38px' }}
+                    <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-end' }}>
+                      <div style={{ flex: 2 }}>
+                        <Input 
+                          required 
+                          type="text" 
+                          value={m.title} 
+                          onChange={(e) => updateMilestoneField(idx, 'title', e.target.value)} 
+                          placeholder="Milestone Title" 
+                          style={{ height: '38px' }}
+                        />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <Input 
+                          required 
+                          type="number" 
+                          min="0" 
+                          value={m.amount} 
+                          onChange={(e) => updateMilestoneField(idx, 'amount', e.target.value)} 
+                          placeholder="Amt ($)" 
+                          style={{ height: '38px' }}
+                        />
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <Input 
+                          required 
+                          type="date" 
+                          value={m.dueDate} 
+                          onChange={(e) => updateMilestoneField(idx, 'dueDate', e.target.value)} 
+                          style={{ height: '38px' }}
+                        />
+                      </div>
+                      {newMilestones.length > 1 && (
+                        <Button type="button" variant="ghost" size="sm" onClick={() => removeMilestoneRow(idx)} style={{ height: '38px', color: 'var(--color-danger)' }}>
+                          <X size={16} />
+                        </Button>
+                      )}
+                    </div>
+                    <div>
+                      <Input
+                        type="text"
+                        value={m.description || ''}
+                        onChange={(e) => updateMilestoneField(idx, 'description', e.target.value)}
+                        placeholder="Milestone Description (optional)"
+                        style={{ height: '34px', fontSize: '13px' }}
                       />
                     </div>
-                    <div style={{ flex: 1 }}>
-                      <Input 
-                        required 
-                        type="number" 
-                        min="0" 
-                        value={m.amount} 
-                        onChange={(e) => updateMilestoneField(idx, 'amount', e.target.value)} 
-                        placeholder="Amt ($)" 
-                        style={{ height: '38px' }}
-                      />
-                    </div>
-                    <div style={{ flex: 1 }}>
-                      <Input 
-                        required 
-                        type="date" 
-                        value={m.dueDate} 
-                        onChange={(e) => updateMilestoneField(idx, 'dueDate', e.target.value)} 
-                        style={{ height: '38px' }}
-                      />
-                    </div>
-                    {newMilestones.length > 1 && (
-                      <Button type="button" variant="ghost" size="sm" onClick={() => removeMilestoneRow(idx)} style={{ height: '38px', color: 'var(--color-danger)' }}>
-                        <X size={16} />
-                      </Button>
-                    )}
                   </div>
                 ))}
               </div>

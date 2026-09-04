@@ -29,8 +29,6 @@ export const SocketProvider = ({ children }) => {
     setSocket(socketInstance);
 
     const handleIncomingEvent = (event, data) => {
-      console.log(`Socket received: ${event}`, data);
-      
       const newNotification = {
         id: Math.random().toString(36).substring(2, 9),
         type: event,
@@ -83,7 +81,7 @@ export const SocketProvider = ({ children }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const markAllAsRead = () => {
+  const markNotificationsAsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
   };
 
@@ -96,7 +94,7 @@ export const SocketProvider = ({ children }) => {
       value={{
         socket,
         notifications,
-        markAllAsRead,
+        markNotificationsAsRead,
         clearNotifications,
       }}
     >

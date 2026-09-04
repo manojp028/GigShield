@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
-import { Award, Mail, UserCheck, Shield, ChevronRight } from 'lucide-react';
+import { Award, Mail, UserCheck } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
 import { Badge } from './ui/Badge.jsx';
 

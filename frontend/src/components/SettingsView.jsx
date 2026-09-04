@@ -5,11 +5,20 @@ import { Shield, RefreshCw, Server, Check } from 'lucide-react';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from './ui/Card.jsx';
 import { Button } from './ui/Button.jsx';
 import { Input } from './ui/Input.jsx';
+import { Toast } from './ui/Toast.jsx';
 
 const SettingsView = () => {
   const { user, fetchProfile } = useAuth();
   const [activeRole, setActiveRole] = useState(user?.role || 'freelancer');
   const [switching, setSwitching] = useState(false);
+  const [toastMessage, setToastMessage] = useState(null);
+  const [toastTimestamp, setToastTimestamp] = useState(null);
+
+  const triggerToast = (msg) => {
+    setToastMessage(msg);
+    setToastTimestamp(new Date());
+    setTimeout(() => setToastMessage(null), 5000);
+  };
 
   const handleRoleSwitch = async (e) => {
     e.preventDefault();
@@ -25,12 +34,12 @@ const SettingsView = () => {
       if (res.ok) {
         setAccessToken(data.accessToken);
         await fetchProfile(); // updates user object in AuthContext!
-        alert(`Successfully switched role to: ${activeRole}`);
+        triggerToast(`Successfully switched role to: ${activeRole}`);
       } else {
-        alert(data.error || 'Failed to switch role');
+        triggerToast(data.error || 'Failed to switch role');
       }
     } catch {
-      alert('Error switching role');
+      triggerToast('Error switching role. Please try again.');
     } finally {
       setSwitching(false);
     }
@@ -119,6 +128,13 @@ const SettingsView = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="toast-container" style={{ position: 'fixed', bottom: '24px', right: '24px', zIndex: 1000 }}>
+          <Toast message={toastMessage} timestamp={toastTimestamp} />
+        </div>
+      )}
     </div>
   );
 };

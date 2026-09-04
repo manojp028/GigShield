@@ -38,6 +38,7 @@ const DashboardView = () => {
   const [activeContracts, setActiveContracts] = useState([]);
   const [contractActionLoading, setContractActionLoading] = useState(null);
   const [actionToast, setActionToast] = useState(null);
+  const [jurorDisputes, setJurorDisputes] = useState([]);
 
   useEffect(() => {
     const fetchStats = async () => {
@@ -73,10 +74,25 @@ const DashboardView = () => {
       }
     };
 
+    const fetchJurorDisputes = async () => {
+      try {
+        const res = await apiFetch('/disputes/juror/assigned');
+        const data = await res.json();
+        if (res.ok) {
+          setJurorDisputes(data.data || []);
+        }
+      } catch (err) {
+        console.error('Failed to fetch assigned juror disputes:', err);
+      }
+    };
+
     if (user) {
       fetchStats();
       if (user.role === 'freelancer') {
         fetchContracts();
+      }
+      if (user.role === 'juror') {
+        fetchJurorDisputes();
       }
     }
   }, [user, notifications]);
@@ -555,6 +571,88 @@ const DashboardView = () => {
               <h2 className="stats-number">{stats.activeAssignmentsCount}</h2>
               <p className="text-muted" style={{ fontSize: '12px' }}>Pending ballot inputs</p>
             </CardContent>
+          </Card>
+        </div>
+
+        {/* ACTIVE COURT ASSIGNMENTS PANEL */}
+        <div style={{ marginBottom: '24px', marginTop: '24px' }}>
+          <Card style={{ padding: '0px' }}>
+            <CardHeader style={{ margin: '0', display: 'flex', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <CardTitle style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <ShieldAlert size={20} style={{ color: 'var(--color-warning)' }} />
+                  Active Court Assignments
+                </CardTitle>
+                <CardDescription>Dispute claims assigned to your juror address for arbitration</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => navigate('/disputes')}>
+                Open Court Room
+              </Button>
+            </CardHeader>
+            <div style={{ padding: '24px' }}>
+              {jurorDisputes.length === 0 ? (
+                <EmptyState
+                  icon={ShieldAlert}
+                  title="No Pending Court Assignments"
+                  description="You have no active disputes requiring your verdict at this time."
+                />
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  {jurorDisputes.map((d) => (
+                    <div 
+                      key={d._id} 
+                      style={{ 
+                        display: 'flex', 
+                        justifyContent: 'space-between', 
+                        alignItems: 'center',
+                        padding: '16px',
+                        borderRadius: '12px',
+                        border: '1px solid var(--border-color)',
+                        backgroundColor: 'var(--bg-secondary)',
+                        flexWrap: 'wrap',
+                        gap: '12px'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                        <div style={{ 
+                          width: '40px', 
+                          height: '40px', 
+                          borderRadius: '10px', 
+                          backgroundColor: 'rgba(234, 179, 8, 0.1)', 
+                          display: 'flex', 
+                          alignItems: 'center', 
+                          justifyContent: 'center',
+                          flexShrink: 0 
+                        }}>
+                          <ShieldAlert size={20} style={{ color: 'var(--color-warning)' }} />
+                        </div>
+                        <div>
+                          <h4 style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '4px' }}>
+                            {d.reason}
+                          </h4>
+                          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                            Contract: <strong>{d.contractId?.title || 'Unknown Contract'}</strong> | Filed by: <strong>{d.raisedBy?.username || 'Unknown'}</strong>
+                          </p>
+                          <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                            {d.description?.length > 100 ? d.description.substring(0, 100) + '...' : d.description}
+                          </p>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <Badge status={d.status} />
+                        <Button 
+                          size="sm" 
+                          onClick={() => navigate('/disputes')} 
+                          iconRight={<ChevronRight size={14} />}
+                        >
+                          Review & Vote
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </Card>
         </div>
 

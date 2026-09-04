@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  # -----------------------------------------------------------
+  # MongoDB Database
+  # -----------------------------------------------------------
+  mongo:
+    image: mongo:6
+    container_name: gigshield_mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-ChangeThisPasswordSecurely123!}
+      MONGO_INITDB_DATABASE: gigshield
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - gigshield_network
+
+  # -----------------------------------------------------------
+  # Backend API Server (Node.js Express + Socket.IO)
+  # -----------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      target: production
+    container_name: gigshield_backend
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      PORT: 5000
+      NODE_ENV: production
+      MONGO_URI: mongodb://${MONGO_USER:-admin}:${MONGO_PASSWORD:-ChangeThisPasswordSecurely123!}@mongo:27017/gigshield?authSource=admin
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-53092d0c3d8e9df6b6984842ff82b71d2b141eb8aa7232fd09e7afda2f1dc7b5}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-057719a664afad34e57727dc63276b5a34c0cfd97c9ef2dda55f9db7c74278a3}
+      JWT_ACCESS_EXPIRE: 15m
+      JWT_REFRESH_EXPIRE: 7d
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:8080}
+    volumes:
+      - backend_uploads:/usr/src/app/uploads
+    networks:
+      - gigshield_network
+
+  # -----------------------------------------------------------
+  # Frontend Web Client (React Vite + Nginx Reverse Proxy)
+  # -----------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      target: production
+    container_name: gigshield_frontend
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+    networks:
+      - gigshield_network
+
+volumes:
+  mongo_data:
+  backend_uploads:
+
+networks:
+  gigshield_network:
+    driver: bridge

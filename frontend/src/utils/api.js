@@ -1,4 +1,4 @@
-const BASE_URL = '/api'; // Configured with Vite dev proxy to backend port 5000
+const BASE_URL = import.meta.env.VITE_API_URL || '/api'; // Configured with Vite dev proxy to backend port 5000
 
 let accessToken = null;
 let refreshPromise = null;

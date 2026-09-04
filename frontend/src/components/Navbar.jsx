@@ -4,7 +4,6 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { 
   Bell, 
-  Search, 
   Sun, 
   Moon, 
   ChevronRight, 
@@ -97,16 +96,6 @@ export const Navbar = ({ toggleSidebar }) => {
       </div>
 
       <div className="navbar-right">
-        <div className="search-bar">
-          <Search className="search-icon" size={16} />
-          <input 
-            type="text" 
-            placeholder="Search credentials, hashes..." 
-            className="w-100"
-            style={{ height: '38px', borderRadius: '8px' }}
-          />
-        </div>
-
         {/* Theme Toggle Button */}
         <button 
           onClick={handleThemeToggle} 

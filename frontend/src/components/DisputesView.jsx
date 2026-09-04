@@ -37,16 +37,22 @@ const DisputesView = () => {
       const res = await apiFetch(endpoint);
       const data = await res.json();
       if (res.ok) {
-        setDisputes(data.data);
-        if (selectedDisputeData) {
-          const fresh = data.data.find(d => d._id === selectedDisputeData.dispute._id);
-          if (fresh) {
-            await fetchDisputeDetails(fresh._id);
+        setDisputes(data.data || []);
+        if (data.data && data.data.length > 0) {
+          if (selectedDisputeData) {
+            const fresh = data.data.find(d => d._id === selectedDisputeData.dispute._id);
+            if (fresh) {
+              await fetchDisputeDetails(fresh._id);
+            } else {
+              await fetchDisputeDetails(data.data[0]._id);
+            }
+          } else {
+            await fetchDisputeDetails(data.data[0]._id);
           }
         }
       }
     } catch (err) {
-      console.error(err);
+      console.error('Error fetching disputes:', err);
     } finally {
       setLoading(false);
     }
@@ -294,7 +300,6 @@ const DisputesView = () => {
                       <Input
                         label="Arbitration Reason / Comments"
                         type="textarea"
-                        required
                         value={jurorComments}
                         onChange={(e) => setJurorComments(e.target.value)}
                         placeholder="Detail your evaluation of deliverables and evidence to justify your decision..."

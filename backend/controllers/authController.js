@@ -234,6 +234,22 @@ export const getUsers = async (req, res, next) => {
 // @access  Private
 export const updateRole = async (req, res, next) => {
   try {
+    // Restrict to development mode only
+    if (process.env.NODE_ENV !== 'development') {
+      return res.status(403).json({
+        success: false,
+        error: 'Role switching is disabled in production environments.',
+      });
+    }
+
+    // Only allow Admin users to switch roles in development
+    if (req.user.role !== 'admin') {
+      return res.status(403).json({
+        success: false,
+        error: 'Only administrators are authorized to switch roles.',
+      });
+    }
+
     const { role } = req.body;
     if (!['client', 'freelancer', 'juror', 'admin'].includes(role)) {
       return res.status(400).json({

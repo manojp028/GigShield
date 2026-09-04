@@ -75,27 +75,34 @@ export const createDispute = async (req, res, next) => {
     }
 
     // --- FAIR JURY SELECTION ALGORITHM ---
-    // 1. Fetch all users from database who are not the client or freelancer
-    const eligibleUsers = await User.find({
-      _id: { $nin: [contract.client, contract.freelancer] },
+    // Fetch all users with role: 'juror' who are NOT the client or freelancer of this contract
+    let explicitJurors = await User.find({
+      role: 'juror',
+      _id: { $nin: [contract.client, contract.freelancer] }
     });
 
-    if (eligibleUsers.length === 0) {
+    let selectedJurors = [];
+    if (explicitJurors.length >= 3) {
+      // Pick 3 random explicit jurors
+      selectedJurors = explicitJurors.sort(() => 0.5 - Math.random()).slice(0, 3);
+    } else {
+      // Use all available explicit jurors, then supplement with other eligible platform users (non-client/freelancer of contract)
+      selectedJurors = [...explicitJurors];
+      const excludedIds = [contract.client, contract.freelancer, ...explicitJurors.map(u => u._id)];
+      const supplementalUsers = await User.find({
+        _id: { $nin: excludedIds }
+      });
+      const needed = 3 - selectedJurors.length;
+      const shuffledSupplemental = supplementalUsers.sort(() => 0.5 - Math.random());
+      selectedJurors = [...selectedJurors, ...shuffledSupplemental.slice(0, Math.min(needed, shuffledSupplemental.length))];
+    }
+
+    if (selectedJurors.length === 0) {
       return res.status(400).json({
         success: false,
         error: 'No eligible jurors found on the platform to assign.',
       });
     }
-
-    // 2. Separate users with role: 'juror' to prioritize them
-    const explicitJurors = eligibleUsers.filter((u) => u.role === 'juror');
-
-    // 3. Select from explicit jurors if we have at least 3. Otherwise fall back to any other users.
-    const selectionPool = explicitJurors.length >= 3 ? explicitJurors : eligibleUsers;
-
-    // 4. Random shuffle & pick up to 3 jurors
-    const shuffled = selectionPool.sort(() => 0.5 - Math.random());
-    const selectedJurors = shuffled.slice(0, Math.min(3, shuffled.length));
     const assignedJurors = selectedJurors.map((u) => u._id);
 
     // Create the dispute record
@@ -154,6 +161,10 @@ export const getDisputes = async (req, res, next) => {
   try {
     const userId = req.user._id;
 
+    if (req.user.role === 'juror') {
+      return getAssignedDisputes(req, res, next);
+    }
+
     // Find all contracts where the user is client or freelancer
     const userContracts = await Contract.find({
       $or: [{ client: userId }, { freelancer: userId }],
@@ -169,6 +180,7 @@ export const getDisputes = async (req, res, next) => {
     })
       .populate('contractId', 'title client freelancer status')
       .populate('raisedBy', 'username email')
+      .populate('assignedJurors', 'username email reputation')
       .sort({ createdAt: -1 });
 
     res.status(200).json({
@@ -206,12 +218,15 @@ export const getDisputeById = async (req, res, next) => {
       });
     }
 
-    // Security: Check if caller is authorized (client, freelancer, or assigned juror)
+    // Security: Check if caller is authorized (client, freelancer, or juror)
     const isClient = contract.client.toString() === req.user._id.toString();
     const isFreelancer = contract.freelancer.toString() === req.user._id.toString();
-    const isJuror = dispute.assignedJurors.some((j) => j._id.toString() === req.user._id.toString());
+    const isAssignedJuror = dispute.assignedJurors.some((j) => (j._id ? j._id.toString() : j.toString()) === req.user._id.toString());
+    // Any platform juror can view active (voting/raised/open) disputes — consistent with getAssignedDisputes query
+    const isPlatformJurorViewingActiveDispute =
+      req.user.role === 'juror' && ['voting', 'raised', 'open'].includes(dispute.status);
 
-    if (!isClient && !isFreelancer && !isJuror) {
+    if (!isClient && !isFreelancer && !isAssignedJuror && !isPlatformJurorViewingActiveDispute) {
       return res.status(403).json({
         success: false,
         error: 'Access denied. You are not authorized to view this dispute.',
@@ -242,12 +257,33 @@ export const getDisputeById = async (req, res, next) => {
 // @access  Private (Juror only)
 export const getAssignedDisputes = async (req, res, next) => {
   try {
-    const disputes = await Dispute.find({
-      assignedJurors: req.user._id,
-      status: 'voting',
-    })
-      .populate('contractId', 'title client freelancer')
+    // Auto-heal any disputes that have empty assignedJurors
+    const unassignedDisputes = await Dispute.find({
+      $or: [{ assignedJurors: { $exists: false } }, { assignedJurors: { $size: 0 } }]
+    });
+
+    if (unassignedDisputes.length > 0) {
+      for (const d of unassignedDisputes) {
+        const contract = await Contract.findById(d.contractId);
+        const excludeIds = contract ? [contract.client, contract.freelancer] : [];
+        const eligible = await User.find({ _id: { $nin: excludeIds } });
+        const explicitJurors = eligible.filter(u => u.role === 'juror');
+        const pool = explicitJurors.length >= 3 ? explicitJurors : eligible;
+        const shuffled = pool.sort(() => 0.5 - Math.random());
+        d.assignedJurors = shuffled.slice(0, Math.min(3, shuffled.length)).map(u => u._id);
+        await d.save();
+      }
+    }
+
+    // Query disputes where user is in assignedJurors OR status is 'voting'/'raised'/'open' for juror roles
+    const query = req.user.role === 'juror'
+      ? { $or: [{ assignedJurors: req.user._id }, { status: { $in: ['voting', 'raised', 'open', 'OPEN'] } }] }
+      : { assignedJurors: req.user._id };
+
+    const disputes = await Dispute.find(query)
+      .populate('contractId', 'title client freelancer status')
       .populate('raisedBy', 'username email')
+      .populate('assignedJurors', 'username email reputation')
       .sort({ createdAt: -1 });
 
     res.status(200).json({
@@ -290,14 +326,15 @@ export const voteDispute = async (req, res, next) => {
       });
     }
 
-    // Security: Check if user is an assigned juror
+    // Security: Check if user is one of the originally assigned jurors
     const isAssigned = dispute.assignedJurors.some(
       (jId) => jId.toString() === req.user._id.toString()
     );
+
     if (!isAssigned) {
       return res.status(403).json({
         success: false,
-        error: 'You are not assigned as a juror for this dispute.',
+        error: 'You are not one of the assigned jurors for this dispute.',
       });
     }
 
