@@ -57,9 +57,20 @@ app.use(express.json()); // Parses JSON payloads
 app.use(cookieParser()); // Parses HttpOnly cookies for session/refresh tokens
 
 // Configure CORS for React client
+// CLIENT_URL can be a comma-separated list of origins, e.g.:
+//   https://gig-shield-sable.vercel.app,http://localhost:5173
+const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim());
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: (origin, callback) => {
+      // Allow requests with no origin (e.g. mobile apps, curl, Postman)
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.includes(origin)) return callback(null, true);
+      callback(new Error(`CORS: origin '${origin}' is not allowed`));
+    },
     credentials: true, // Mandated for HttpOnly cookies cross-origin
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
